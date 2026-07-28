@@ -1,0 +1,29 @@
+# System files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors and IDEs
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Build and generated outputs
+build/
+dist/
+out/
+Debug/
+Release/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+~$*
