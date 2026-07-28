@@ -21,6 +21,62 @@ dist/
 out/
 Debug/
 Release/
+Objects/
+Listings/
+
+# Embedded firmware build artifacts
+*.o
+*.obj
+*.d
+*.dep
+*.elf
+*.axf
+*.hex
+*.map
+*.lst
+
+# Keil uVision per-user files
+*.uvguix
+*.uvguix.*
+
+# IAR per-user files
+*.wsdt
+
+# STM32CubeIDE workspace metadata
+.metadata/
+
+# KiCad backups, locks, and local settings
+*-backups/
+_autosave-*
+*.kicad_prl
+*.kicad_sch-bak
+*.kicad_pcb-bak
+~*.lck
+
+# Altium generated history and previews
+History/
+__Previews/
+Project Logs for */
+*.PrjPcbStructure
+*.PcbDocPreview
+*.SchDocPreview
+
+# FPGA tool-generated directories
+.Xil/
+*.cache/
+*.gen/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+db/
+incremental_db/
+output_files/
+
+# Simulation outputs
+*.raw
+*.vcd
+*.wlf
 
 # Logs and temporary files
 *.log
