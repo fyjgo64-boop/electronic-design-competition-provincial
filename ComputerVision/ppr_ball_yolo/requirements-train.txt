@@ -1,0 +1,8 @@
+# Keep this version aligned with Sipeed's current MaixCAM2 converter guidance.
+ultralytics==8.4.104
+ultralytics-thop
+onnx
+onnxslim
+onnxruntime
+opencv-python>=4.10,<5
+PyYAML>=6,<7
