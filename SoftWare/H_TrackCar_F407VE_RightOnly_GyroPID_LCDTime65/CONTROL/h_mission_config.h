@@ -47,10 +47,15 @@
 #define HCFG_SERVO_SAFE_MIN_US                  1278U
 #define HCFG_SERVO_NEUTRAL_US                   1910U
 #define HCFG_SERVO_SAFE_MAX_US                  2489U
-#define HCFG_SERVO_CONTROL_LIMIT_US              630L
+#define HCFG_SERVO_CONTROL_LIMIT_US              632L
 #define HCFG_SERVO_RISE_SLEW_US_PER_10MS          25U
 #define HCFG_SERVO_FALL_SLEW_US_PER_10MS         180U
 #define HCFG_SERVO_DIRECTION                       -1L
+
+/* 目标切换时短时打到安全端点，克服 PPR 槽和钢球的静摩擦。 */
+#define HCFG_SERVO_BREAKAWAY_MIN_ERROR_CENTI_CM   250L
+#define HCFG_SERVO_BREAKAWAY_DOWN_CYCLES           12U
+#define HCFG_SERVO_BREAKAWAY_UP_CYCLES             28U
 
 /* 初始滚球 PD 参数；必须在装车后从小 Kp 开始复核。 */
 #define HCFG_BALL_KP_NUM                           58L

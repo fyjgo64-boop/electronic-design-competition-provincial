@@ -8,6 +8,7 @@
 #define BALL_TARGET_LIMIT_CENTI_CM              1150L
 
 volatile BallServo_State_t g_ball_servo_state;
+static uint8_t s_breakaway_cycles;
 
 static int32_t ClampI32(int32_t value, int32_t low, int32_t high)
 {
@@ -61,20 +62,32 @@ static void ApplySlewLimitedPulse(uint16_t requested)
 void BallServoControl_SetNeutral(void)
 {
     g_ball_servo_state.mode = BALL_SERVO_STOPPED;
+    s_breakaway_cycles = 0U;
     g_ball_servo_state.control_offset_us = 0;
     g_ball_servo_state.requested_pulse_us = HCFG_SERVO_NEUTRAL_US;
 }
 
 void BallServoControl_SetAutomaticTarget(int32_t target_centi_cm)
 {
-    g_ball_servo_state.target_centi_cm =
-        ClampI32(target_centi_cm, -BALL_TARGET_LIMIT_CENTI_CM,
-                 BALL_TARGET_LIMIT_CENTI_CM);
+    int32_t target = ClampI32(target_centi_cm, -BALL_TARGET_LIMIT_CENTI_CM,
+                              BALL_TARGET_LIMIT_CENTI_CM);
+
+    if ((g_ball_servo_state.mode != BALL_SERVO_AUTOMATIC) ||
+        (target != g_ball_servo_state.target_centi_cm))
+    {
+        int32_t error = target - g_ball_servo_state.position_centi_cm;
+        int32_t direction = ((error >= 0L) ? 1L : -1L) * HCFG_SERVO_DIRECTION;
+        s_breakaway_cycles = (direction < 0L) ?
+            HCFG_SERVO_BREAKAWAY_DOWN_CYCLES :
+            HCFG_SERVO_BREAKAWAY_UP_CYCLES;
+    }
+    g_ball_servo_state.target_centi_cm = target;
     g_ball_servo_state.mode = BALL_SERVO_AUTOMATIC;
 }
 
 void BallServoControl_SetManualPulse(int32_t pulse_us)
 {
+    s_breakaway_cycles = 0U;
     g_ball_servo_state.requested_pulse_us = ClampPulse(pulse_us);
     g_ball_servo_state.mode = BALL_SERVO_MANUAL;
 }
@@ -97,6 +110,7 @@ void BallServoControl_Init(void)
     g_ball_servo_state.requested_pulse_us = HCFG_SERVO_NEUTRAL_US;
     g_ball_servo_state.output_pulse_us = HCFG_SERVO_NEUTRAL_US;
     g_ball_servo_state.vision_age_ms = 0xFFFFFFFFUL;
+    s_breakaway_cycles = 0U;
     Servo_HPS0618SG_SetPulseUs(HCFG_SERVO_NEUTRAL_US);
 }
 
@@ -146,6 +160,22 @@ void BallServoControl_Update10ms(void)
     control = ClampI32(control, -HCFG_SERVO_CONTROL_LIMIT_US,
                        HCFG_SERVO_CONTROL_LIMIT_US);
     control *= HCFG_SERVO_DIRECTION;
+
+    if ((s_breakaway_cycles != 0U) &&
+        ((g_ball_servo_state.error_centi_cm >=
+          HCFG_SERVO_BREAKAWAY_MIN_ERROR_CENTI_CM) ||
+         (g_ball_servo_state.error_centi_cm <=
+          -HCFG_SERVO_BREAKAWAY_MIN_ERROR_CENTI_CM)))
+    {
+        control = ((g_ball_servo_state.error_centi_cm >= 0L) ?
+                   HCFG_SERVO_CONTROL_LIMIT_US :
+                   -HCFG_SERVO_CONTROL_LIMIT_US) * HCFG_SERVO_DIRECTION;
+        s_breakaway_cycles--;
+    }
+    else
+    {
+        s_breakaway_cycles = 0U;
+    }
     g_ball_servo_state.control_offset_us = (int16_t)control;
     requested = (int32_t)HCFG_SERVO_NEUTRAL_US + control;
     ApplySlewLimitedPulse(ClampPulse(requested));
