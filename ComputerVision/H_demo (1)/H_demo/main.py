@@ -12,11 +12,17 @@ RTSP 默认地址为 rtsp://<MaixCAM2-IP>:8554/live 。
 from maix import app, camera, display, err, image, nn, pinmap, sys, time, touchscreen, uart
 
 from ball_position import (
-    AdaptiveAlphaBetaFilter,
+    BallTrackManager,
+    SOURCE_CIRCLE,
+    SOURCE_FLOW,
+    SOURCE_PREDICTED,
+    SOURCE_YOLO,
     axis_point,
+    clamp,
     position_from_pixel,
     validate_calibration,
 )
+from hybrid_ball_detector import HybridCvFallback
 
 
 DEBUG_LOG = False
@@ -25,10 +31,22 @@ USE_RTSP = True
 LENS_CORR_ENABLE = False
 LENS_CORR_STRENGTH = 0.6
 
-# 固定相机后用两个已知刻度重新标定。当前默认把模型画面的左右边缘定义为 0~25 cm。
-AXIS_START_CM = 0.0
-AXIS_END_CM = 25.0
-DETECTION_CONFIDENCE = 0.50
+# H题以管道中点 O 为零，左右端分别约为 -12.5 cm 与 +12.5 cm。
+# 当前安装的管轴实测约为 y=89；重新固定相机后只需改这两个像素点。
+AXIS_START_PIXEL = (2, 89)
+AXIS_END_PIXEL = (637, 89)
+AXIS_START_CM = -12.5
+AXIS_END_CM = 12.5
+
+# 低阈值只用于产生候选；真正是否接受由管轴、尺寸、时序门控决定。
+RAW_DETECTION_CONFIDENCE = 0.03
+CAMERA_FPS = 60
+CAMERA_BUFFER_COUNT = 2
+CAMERA_EXPOSURE_CAP_US = 6000
+VISION_STATS_INTERVAL_MS = 1000
+TARGET_STEP_CM = 0.5
+TARGET_MIN_CM = -11.5
+TARGET_MAX_CM = 11.5
 
 # 位置数据最多以 20 Hz 发往 STM32，避免文本串口占用主循环。
 BALL_TX_INTERVAL_MS = 50
@@ -113,7 +131,7 @@ def draw_calibration_axis(frame, axis_start, axis_end):
 
 
 def build_buttons(screen_width, screen_height):
-    """Return six task buttons plus separate RUN and STOP controls."""
+    """Return six task buttons plus target, arm and stop controls."""
     gap = 5
     task_y = screen_height - 92
     task_h = 40
@@ -121,17 +139,32 @@ def build_buttons(screen_width, screen_height):
     tasks = []
     for index in range(6):
         tasks.append((gap + index * (task_w + gap), task_y, task_w, task_h))
-    run_rect = (8, screen_height - 46, screen_width // 2 - 12, 40)
-    stop_rect = (screen_width // 2 + 4, screen_height - 46, screen_width // 2 - 12, 40)
-    return tasks, run_rect, stop_rect
+    control_y = screen_height - 46
+    target_minus_rect = (5, control_y, 92, 40)
+    target_plus_rect = (102, control_y, 92, 40)
+    arm_rect = (199, control_y, 210, 40)
+    stop_rect = (414, control_y, screen_width - 419, 40)
+    return tasks, target_minus_rect, target_plus_rect, arm_rect, stop_rect
 
 
-def button_at(x, y, task_buttons, run_rect, stop_rect):
+def button_at(
+    x,
+    y,
+    task_buttons,
+    target_minus_rect,
+    target_plus_rect,
+    arm_rect,
+    stop_rect,
+):
     for index, rect in enumerate(task_buttons):
         if point_in_rect(x, y, rect):
             return "TASK{}".format(index + 1)
-    if point_in_rect(x, y, run_rect):
-        return "RUN"
+    if point_in_rect(x, y, target_minus_rect):
+        return "TARGET_MINUS"
+    if point_in_rect(x, y, target_plus_rect):
+        return "TARGET_PLUS"
+    if point_in_rect(x, y, arm_rect):
+        return "ARM"
     if point_in_rect(x, y, stop_rect):
         return "STOP"
     return None
@@ -155,13 +188,18 @@ def draw_button(screen, rect, label, fill, selected=False):
 def draw_screen_ui(
     screen,
     task_buttons,
-    run_rect,
+    target_minus_rect,
+    target_plus_rect,
+    arm_rect,
     stop_rect,
     selected_task,
-    running,
+    armed,
+    target_cm,
     uart_link,
     ball_valid,
     position_cm,
+    ball_source,
+    ball_score,
     fps,
 ):
     width = screen.width()
@@ -170,19 +208,41 @@ def draw_screen_ui(
     screen.draw_rect(0, height - 98, width, 98, COLOR_BLACK, -1)
 
     screen.draw_string(8, 6, "H DEMO / RTSP :8554/live", COLOR_WHITE, scale=1.15, thickness=2)
-    state_color = COLOR_GREEN if running else COLOR_YELLOW
-    state_text = "RUN Q{}".format(selected_task) if running else "READY Q{}".format(selected_task)
+    state_color = COLOR_GREEN if armed else COLOR_YELLOW
+    state_text = (
+        "ARMED Q{} T{:+.1f}".format(selected_task, target_cm)
+        if armed
+        else "READY Q{} T{:+.1f}".format(selected_task, target_cm)
+    )
     screen.draw_string(8, 38, state_text, state_color, scale=1.05, thickness=2)
     serial_text = "UART LINK" if uart_link else "UART WAIT"
-    screen.draw_string(195, 38, serial_text, COLOR_GREEN if uart_link else COLOR_YELLOW, scale=1.0)
-    ball_text = "BALL {:+.2f}cm".format(position_cm) if ball_valid else "BALL LOST"
-    screen.draw_string(345, 38, ball_text, COLOR_GREEN if ball_valid else COLOR_RED, scale=1.0)
+    screen.draw_string(
+        int(width * 0.36),
+        38,
+        serial_text,
+        COLOR_GREEN if uart_link else COLOR_YELLOW,
+        scale=1.0,
+    )
+    ball_text = (
+        "{} {:+.2f} {:.2f}".format(ball_source, position_cm, ball_score)
+        if ball_valid
+        else "BALL LOST"
+    )
+    screen.draw_string(
+        int(width * 0.63),
+        38,
+        ball_text,
+        COLOR_GREEN if ball_valid else COLOR_RED,
+        scale=0.90,
+    )
     screen.draw_string(width - 82, 8, "{}FPS".format(fps), COLOR_GREEN, scale=1.0)
 
     for index, rect in enumerate(task_buttons):
         task = index + 1
         draw_button(screen, rect, str(task), COLOR_BLUE, selected=(task == selected_task))
-    draw_button(screen, run_rect, "RUN", COLOR_GREEN, selected=running)
+    draw_button(screen, target_minus_rect, "T-", COLOR_BLUE, selected=False)
+    draw_button(screen, target_plus_rect, "T+", COLOR_BLUE, selected=False)
+    draw_button(screen, arm_rect, "ARM / PE4 START", COLOR_GREEN, selected=armed)
     draw_button(screen, stop_rect, "STOP", COLOR_RED, selected=False)
 
 
@@ -191,8 +251,8 @@ def main():
         model=model_path_for_device(sys.device_name()),
         dual_buff=not LOW_LATENCY_MODE,
     )
-    axis_start = (5, detector.input_height() // 2)
-    axis_end = (detector.input_width() - 5, detector.input_height() // 2)
+    axis_start = AXIS_START_PIXEL
+    axis_end = AXIS_END_PIXEL
     validate_calibration(
         axis_start,
         axis_end,
@@ -203,12 +263,39 @@ def main():
     )
 
     cam = camera.Camera(
-        detector.input_width(), detector.input_height(), detector.input_format()
+        detector.input_width(),
+        detector.input_height(),
+        detector.input_format(),
+        fps=CAMERA_FPS,
+        buff_num=CAMERA_BUFFER_COUNT,
+    )
+    cam.skip_frames(30)
+    automatic_exposure_us = cam.exposure()
+    if automatic_exposure_us > CAMERA_EXPOSURE_CAP_US:
+        cam.exposure(CAMERA_EXPOSURE_CAP_US)
+    print(
+        "CAMERA READY: fps={} exposure={}us (auto was {}us) gain={}".format(
+            CAMERA_FPS,
+            cam.exposure(),
+            automatic_exposure_us,
+            cam.gain(),
+        )
     )
     disp = display.Display()
     touch = touchscreen.TouchScreen()
     serial_port = init_uart4()
-    position_filter = AdaptiveAlphaBetaFilter()
+    tracker = BallTrackManager(
+        axis_start,
+        axis_end,
+        detector.input_width(),
+        detector.input_height(),
+    )
+    cv_fallback = HybridCvFallback(
+        detector.input_width(),
+        detector.input_height(),
+        axis_start,
+        axis_end,
+    )
 
     rtsp_server = None
     stream_cam = None
@@ -222,16 +309,29 @@ def main():
         rtsp_server.start()
         print("RTSP READY:", rtsp_server.get_url())
 
-    task_buttons, run_rect, stop_rect = build_buttons(disp.width(), disp.height())
+    (
+        task_buttons,
+        target_minus_rect,
+        target_plus_rect,
+        arm_rect,
+        stop_rect,
+    ) = build_buttons(disp.width(), disp.height())
     selected_task = 1
-    running = False
+    armed = False
+    target_cm = 0.0
     touch_was_pressed = False
     pressed_control = None
     last_ms = time.ticks_ms()
     last_ball_tx_ms = 0
     ball_valid = False
     position_cm = 0.0
+    ball_source = "LOST"
+    ball_score = 0.0
     uart_link = False
+    last_stats_ms = 0
+    measured_count = 0
+    fallback_count = 0
+    lost_count = 0
 
     try:
         while not app.need_exit():
@@ -252,58 +352,146 @@ def main():
             if LENS_CORR_ENABLE:
                 frame = frame.lens_corr(strength=LENS_CORR_STRENGTH)
 
-            objs = detector.detect(frame, conf_th=DETECTION_CONFIDENCE, iou_th=0.45)
+            objs = detector.detect(
+                frame,
+                conf_th=RAW_DETECTION_CONFIDENCE,
+                iou_th=0.45,
+            )
             draw_calibration_axis(frame, axis_start, axis_end)
-            ball = max(objs, key=lambda obj: obj.score) if objs else None
+            yolo_measurement = tracker.select_yolo(objs, now_ms)
+            measurement = cv_fallback.process(
+                frame,
+                yolo_measurement,
+                tracker.expected_point(now_ms),
+            )
+            track = tracker.update(measurement, now_ms)
 
-            if ball is not None:
-                raw_x = ball.x + ball.w * 0.5
-                raw_y = ball.y + ball.h * 0.5
-                filtered_x, filtered_y = position_filter.update(raw_x, raw_y, now_ms)
+            if track.validity != 0:
                 position_cm, axis_ratio, _axis_distance = position_from_pixel(
-                    (filtered_x, filtered_y),
+                    (track.x, track.y),
                     axis_start,
                     axis_end,
                     AXIS_START_CM,
                     AXIS_END_CM,
                 )
+                position_cm = clamp(position_cm, AXIS_START_CM, AXIS_END_CM)
+                axis_ratio = clamp(axis_ratio, 0.0, 1.0)
                 projected_x, projected_y = axis_point(axis_ratio, axis_start, axis_end)
-                frame.draw_rect(ball.x, ball.y, ball.w, ball.h, COLOR_GREEN, 2)
-                frame.draw_cross(int(filtered_x), int(filtered_y), COLOR_GREEN, 10, 2)
+                if track.bbox is not None and track.source == SOURCE_YOLO:
+                    bx, by, bw, bh = track.bbox
+                    frame.draw_rect(bx, by, bw, bh, COLOR_GREEN, 2)
+                elif track.radius > 0.0:
+                    frame.draw_circle(
+                        int(track.x),
+                        int(track.y),
+                        int(track.radius),
+                        COLOR_YELLOW if track.validity == 2 else COLOR_GREEN,
+                        2,
+                    )
+                track_color = COLOR_GREEN if track.validity == 1 else COLOR_YELLOW
+                frame.draw_cross(int(track.x), int(track.y), track_color, 10, 2)
                 frame.draw_cross(int(projected_x), int(projected_y), COLOR_YELLOW, 6, 2)
                 ball_valid = True
+                ball_source = track.source
+                ball_score = track.score
+                if track.validity == 1:
+                    measured_count += 1
+                else:
+                    fallback_count += 1
 
                 if now_ms - last_ball_tx_ms >= BALL_TX_INTERVAL_MS:
+                    axis_length_px = max(
+                        1.0,
+                        ((axis_end[0] - axis_start[0]) ** 2 +
+                         (axis_end[1] - axis_start[1]) ** 2) ** 0.5,
+                    )
+                    velocity_cm_s = (
+                        track.vx * (AXIS_END_CM - AXIS_START_CM) / axis_length_px
+                    )
                     serial_send(
                         serial_port,
-                        "$BALL,1,{:.2f},{:.1f},{:.2f},{}*\n".format(
-                            position_cm, position_filter.vx, ball.score, now_ms
+                        "$BALL,{},{:.2f},{:.2f},{:.3f},{}*\n".format(
+                            track.validity,
+                            position_cm,
+                            velocity_cm_s,
+                            track.score,
+                            now_ms,
                         ),
                     )
                     last_ball_tx_ms = now_ms
             else:
-                position_filter.mark_missing(now_ms)
                 ball_valid = False
+                ball_source = "LOST"
+                ball_score = 0.0
+                lost_count += 1
                 if now_ms - last_ball_tx_ms >= BALL_TX_INTERVAL_MS:
                     serial_send(serial_port, "$BALL,0,0,0,0,{}*\n".format(now_ms))
                     last_ball_tx_ms = now_ms
 
+            if now_ms - last_stats_ms >= VISION_STATS_INTERVAL_MS:
+                print(
+                    "VISION,state={},x_cm={:+.2f},score={:.3f},"
+                    "measured={},fallback={},lost={},raw_candidates={}".format(
+                        ball_source,
+                        position_cm,
+                        ball_score,
+                        measured_count,
+                        fallback_count,
+                        lost_count,
+                        len(objs),
+                    )
+                )
+                last_stats_ms = now_ms
+                measured_count = 0
+                fallback_count = 0
+                lost_count = 0
+
             tx, ty, pressed = touch.read()
             if pressed and not touch_was_pressed:
-                pressed_control = button_at(tx, ty, task_buttons, run_rect, stop_rect)
+                pressed_control = button_at(
+                    tx,
+                    ty,
+                    task_buttons,
+                    target_minus_rect,
+                    target_plus_rect,
+                    arm_rect,
+                    stop_rect,
+                )
                 touch_was_pressed = True
             elif not pressed and touch_was_pressed:
-                released_control = button_at(tx, ty, task_buttons, run_rect, stop_rect)
+                released_control = button_at(
+                    tx,
+                    ty,
+                    task_buttons,
+                    target_minus_rect,
+                    target_plus_rect,
+                    arm_rect,
+                    stop_rect,
+                )
                 if pressed_control == released_control and released_control is not None:
                     if released_control.startswith("TASK"):
                         selected_task = int(released_control[4:])
-                        running = False
+                        armed = False
                         serial_send(serial_port, "$TASK,{}*\n".format(selected_task))
-                    elif released_control == "RUN":
-                        running = True
+                        if selected_task == 6:
+                            serial_send(serial_port, "$TARGET,{:+.1f}*\n".format(target_cm))
+                    elif released_control == "TARGET_MINUS" and not armed:
+                        target_cm = clamp(
+                            target_cm - TARGET_STEP_CM, TARGET_MIN_CM, TARGET_MAX_CM
+                        )
+                        serial_send(serial_port, "$TARGET,{:+.1f}*\n".format(target_cm))
+                    elif released_control == "TARGET_PLUS" and not armed:
+                        target_cm = clamp(
+                            target_cm + TARGET_STEP_CM, TARGET_MIN_CM, TARGET_MAX_CM
+                        )
+                        serial_send(serial_port, "$TARGET,{:+.1f}*\n".format(target_cm))
+                    elif released_control == "ARM":
+                        armed = True
+                        if selected_task == 6:
+                            serial_send(serial_port, "$TARGET,{:+.1f}*\n".format(target_cm))
                         serial_send(serial_port, "$RUN,{}*\n".format(selected_task))
                     elif released_control == "STOP":
-                        running = False
+                        armed = False
                         serial_send(serial_port, "$STOP*\n")
                 pressed_control = None
                 touch_was_pressed = False
@@ -313,17 +501,22 @@ def main():
             draw_screen_ui(
                 screen,
                 task_buttons,
-                run_rect,
+                target_minus_rect,
+                target_plus_rect,
+                arm_rect,
                 stop_rect,
                 selected_task,
-                running,
+                armed,
+                target_cm,
                 uart_link,
                 ball_valid,
                 position_cm,
+                ball_source,
+                ball_score,
                 fps,
             )
             disp.show(screen, fit=image.Fit.FIT_FILL)
-            print_debug("loop={}ms task={} run={}".format(loop_ms, selected_task, running))
+            print_debug("loop={}ms task={} armed={}".format(loop_ms, selected_task, armed))
     finally:
         serial_send(serial_port, "$STOP*\n")
         try:

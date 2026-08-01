@@ -1,15 +1,45 @@
-# H_demo：H题视觉、图传与任务控制
+# H_demo v0.4：H题视觉、图传与任务控制
 
-## MaixCAM2 功能
+## 这一版解决什么问题
 
-- YOLO26 识别钢球并把 0~25 cm 位置以 20 Hz 发送给 STM32。
-- 默认开启 RTSP：`rtsp://<MaixCAM2-IP>:8554/live`。
-- 屏幕提供 1~6 任务选择、RUN 和 STOP。选题不会立即启动车辆，必须再按 RUN。
-- 主动退出应用时发送 `$STOP*`，降低误动作风险。
+旧版把 YOLO 置信度固定为 0.50，并直接采用最高分检测框。一帧没有框就立刻发送
+`BALL LOST`，高速运动、反光、刻度尺和端部裁切都会造成控制输入跳变。
+
+v0.4 使用分层方案：
+
+1. YOLO26 以 0.03 产生原始候选，但必须通过类别、尺寸、管轴距离和预测位置门控。
+2. 已跟踪时允许较低置信度续跟；未跟踪时要求较高置信度，防止刻线误触发。
+3. YOLO 漏检时，用带左右反射填充的 Hough 圆检测识别完整球或端部半球。
+4. 圆检测也失败时，最多使用 3 帧带前后向校验的稀疏 LK 光流。
+5. 所有测量都失败时，只允许 180 ms 的限速预测；预测帧串口状态为 2，STM32 自动降低控制权重。
+6. 位置坐标修正为 H 题定义：中点 O 为 `0 cm`，两端约为 `-12.5 cm` 和 `+12.5 cm`。
+
+当前模型输入是 640×160。相机安装后，左右端必须各多看到至少一个钢球直径；钢球完全
+离开画面时，任何算法都无法恢复真实位置。当前管轴像素在 `main.py` 中配置为
+`(2, 89) -> (637, 89)`，相机重新安装后必须按实际画面更新。
+
+Sipeed 官方资料：
+
+- [YOLO 检测与 conf_th / iou_th](https://wiki.sipeed.com/maixpy/doc/zh/vision/yolov5.html)
+- [dual_buff 的一帧延迟说明](https://wiki.sipeed.com/maixpy/doc/zh/vision/dual_buff.html)
+- [MaixCAM2 相机帧率、曝光和缓冲](https://wiki.sipeed.com/maixpy/doc/zh/vision/camera.html)
+- [MaixPy camera API](https://wiki.sipeed.com/maixpy/api/maix/camera.html)
+
+## 运行与界面
+
+- RTSP：`rtsp://<MaixCAM2-IP>:8554/live`
+- 六个数字键：选择第 1~6 问。
+- `T-` / `T+`：以 0.5 cm 步进设置第 6 问目标位置，范围 ±11.5 cm。
+- `ARM / PE4 START`：只向 STM32 发送预备命令；正式计时和车辆动作必须按车身 PE4。
+- `STOP`：立即发送停止命令。
+- 状态源：`YOLO`、`CIRCLE` 为实测；`FLOW`、`PRED` 为降权短时结果；`LOST` 不可用于控制。
+
+相机使用 60 fps、2 个缓冲，并在自动曝光超过 6000 µs 时把曝光限制为 6000 µs，减少
+快速钢球的拖影。若赛场照明不足，应先增加固定补光，不能盲目继续缩短曝光。
 
 ## UART4 接线
 
-MaixCAM2 和 STM32 都是 3.3 V TTL，必须交叉接 TX/RX，并共地：
+MaixCAM2 和 STM32 都使用 3.3 V TTL，TX/RX 交叉并共地：
 
 | MaixCAM2 | STM32F407VET6 | 作用 |
 |---|---|---|
@@ -17,27 +47,29 @@ MaixCAM2 和 STM32 都是 3.3 V TTL，必须交叉接 TX/RX，并共地：
 | A22 / UART4_RX | PA9 / USART1_TX | STM32 -> CAM2 |
 | GND | GND | 信号参考地 |
 
-不要把 5 V 接到 A21/A22。
-
-屏幕由 `UART WAIT` 变为 `UART LINK`，才表示确实收到了 STM32 的 READY/ACK，不能只看
-`UART4` 初始化成功就判断接线正确。
+不要给 A21/A22 接 5 V。屏幕显示 `UART LINK` 才代表收到 STM32 的 READY/ACK。
 
 ## 串口协议（115200 8N1，ASCII）
 
-- `$TASK,1*\n` ~ `$TASK,6*\n`：选择题号，不启动车辆。
-- `$RUN,3*\n`：启动当前题目。
-- `$STOP*\n`：立即停车。
-- `$BALL,1,12.34,52.1,0.91,123456*\n`：位置有效，依次为 cm、像素速度、置信度、时间戳。
-- `$BALL,0,0,0,0,123456*\n`：当前帧丢失钢球。
+- `$TASK,1*` ~ `$TASK,6*`：选题，不启动车辆。
+- `$TARGET,+5.0*`：第 6 问目标位置，单位 cm。
+- `$RUN,3*`：预备该题，STM32 仍等待 PE4 实体键。
+- `$STOP*`：立即停止。
+- `$BALL,1,+3.25,-4.50,0.913,123456*`：实测位置有效；字段为有效级别、cm、cm/s、质量、时间戳。
+- `$BALL,2,+3.31,-4.20,0.700,123506*`：光流或短时预测，STM32 降权使用。
+- `$BALL,0,0,0,0,123556*`：位置失效，STM32 舵机回中并进入视觉故障保护。
 
-屏幕 RUN 只用于联调。赛规第 2~6 项明确要求车身上的实体“启动按键”启动并同时计时，
-正式测评不能用 MaixCAM2 触屏 RUN 替代实体按键。
+## 第一问图传与回放
 
-## 第一问接收端
+树莓派接收端位于 `raspberry_pi_receiver`。最终比赛由树莓派建立 `H-VIDEO` 独立热点，
+MaixCAM2 加入该热点，不依赖赛场网络。每次测试先 `LIVE + REC`，确认红色 REC 和计时，
+结束后 `STOP + SAVE`，再用 `REPLAY LATEST` 回放最新视频。
 
-树莓派脚本位于 `raspberry_pi_receiver`。接收端应放在环形线路外；每次正式测试先按
-`LIVE + REC`，确认画面左上角出现红色 `REC` 和计时，再示意开始。测试结束按
-`STOP + SAVE`，然后用 `REPLAY LATEST` 当场回放。
+## 调试和回退
 
-开发阶段可让电脑、树莓派和 MaixCAM2 同连手机热点；最终比赛阶段由树莓派建立
-`H-VIDEO` 独立热点，MaixCAM2 连接该热点，不依赖赛场网络或互联网。
+- PC 单元测试：`py -3 -m unittest discover -s tests -v`
+- 板端原始模型探针：`tools/live_detection_probe.py`
+- 每秒日志：`VISION,state=..., measured=..., fallback=..., lost=...`
+- 本轮调试基线 Git 标签：`h-debug-baseline-20260801`
+
+如果实机效果不如基线，不要手工覆盖文件，直接从该标签恢复或切回 `main`。

@@ -1,0 +1,13 @@
+id: ball_position
+version: 0.4.0
+device: maixcam2
+model: yolo26_all_maixcam2_yolo26_640_160
+features:
+  - gated low-confidence YOLO tracking
+  - partial-circle endpoint fallback
+  - validated sparse optical-flow fallback
+  - bounded dropout prediction
+  - centered -12.5cm to +12.5cm coordinates
+  - UART4 task and target control
+  - RTSP live stream
+rollback_git_tag: h-debug-baseline-20260801

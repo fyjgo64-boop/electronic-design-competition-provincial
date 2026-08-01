@@ -1,7 +1,7 @@
 id: ball_position
 name: Ball Position
 name[zh]: 钢珠位置
-version: 0.3.0
+version: 0.4.0
 icon:
 author: liuargo
 desc: H task vision, RTSP streaming and UART4 task controller.
@@ -9,4 +9,5 @@ desc[zh]: H题钢球视觉、RTSP无线图传和UART4任务控制器。
 files:
   - main.py
   - ball_position.py
+  - hybrid_ball_detector.py
   - models
