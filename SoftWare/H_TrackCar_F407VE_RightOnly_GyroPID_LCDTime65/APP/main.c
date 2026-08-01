@@ -4,6 +4,7 @@
 #include "delay.h"
 #include "encoder.h"
 #include "h_mission.h"
+#include "h_mission_config.h"
 #include "hwt101.h"
 #include "lf04.h"
 #include "maixcam_uart.h"
@@ -161,7 +162,12 @@ int main(void)
             Encoder_Update10ms();
             BallServoControl_Update10ms();
             HMission_Update10ms();
+#if HCFG_BENCH_MOTOR_LOCKOUT
+            /* 台架锁止：不进入速度环，持续清零全部PWM和方向输出。 */
+            SpeedControl_StopImmediate();
+#else
             SpeedControl_Update10ms();
+#endif
             g_main_loop_count++;
         }
 

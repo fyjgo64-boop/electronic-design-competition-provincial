@@ -43,14 +43,14 @@ static void ApplySlewLimitedPulse(uint16_t requested)
     requested = ClampPulse(requested);
     if (requested > current)
     {
-        if ((uint16_t)(requested - current) > HCFG_SERVO_SLEW_US_PER_10MS)
-            current = (uint16_t)(current + HCFG_SERVO_SLEW_US_PER_10MS);
+        if ((uint16_t)(requested - current) > HCFG_SERVO_RISE_SLEW_US_PER_10MS)
+            current = (uint16_t)(current + HCFG_SERVO_RISE_SLEW_US_PER_10MS);
         else current = requested;
     }
     else if (current > requested)
     {
-        if ((uint16_t)(current - requested) > HCFG_SERVO_SLEW_US_PER_10MS)
-            current = (uint16_t)(current - HCFG_SERVO_SLEW_US_PER_10MS);
+        if ((uint16_t)(current - requested) > HCFG_SERVO_FALL_SLEW_US_PER_10MS)
+            current = (uint16_t)(current - HCFG_SERVO_FALL_SLEW_US_PER_10MS);
         else current = requested;
     }
     g_ball_servo_state.requested_pulse_us = requested;

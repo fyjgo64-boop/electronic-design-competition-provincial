@@ -6,6 +6,9 @@
  * 单位：速度=编码器计数/10 ms，位置=0.01 cm，脉宽=us，时间=ms。
  */
 
+/* 台架调试硬锁：1 时主循环不调用速度环，四路 PWM 始终保持 0。装车后改为 0。 */
+#define HCFG_BENCH_MOTOR_LOCKOUT                  1U
+
 /* LF04 中间 D2/D3 巡线。 */
 #define HCFG_LINE_STRAIGHT_SPEED             950
 #define HCFG_LINE_CORNER_SPEED               800
@@ -37,14 +40,15 @@
 #define HCFG_TASK3_TIME_LIMIT_MS                 5000UL
 
 /*
- * HPS-0618SG 实机已验证约 75~179 度接近机构两端，对应 1333~2489 us。
- * 这里保留少量机械余量；中位取该有效行程中点。方向不对只改 DIRECTION。
+ * 当前机构只允许 70~179 度，对应 1278~2489 us。小角度为快速下降方向；
+ * 上升保持柔和限速，下降使用独立快速限速。方向不对只改 DIRECTION。
  */
-#define HCFG_SERVO_SAFE_MIN_US                  1340U
+#define HCFG_SERVO_SAFE_MIN_US                  1278U
 #define HCFG_SERVO_NEUTRAL_US                   1910U
-#define HCFG_SERVO_SAFE_MAX_US                  2480U
-#define HCFG_SERVO_CONTROL_LIMIT_US              520L
-#define HCFG_SERVO_SLEW_US_PER_10MS               25U
+#define HCFG_SERVO_SAFE_MAX_US                  2489U
+#define HCFG_SERVO_CONTROL_LIMIT_US              630L
+#define HCFG_SERVO_RISE_SLEW_US_PER_10MS          25U
+#define HCFG_SERVO_FALL_SLEW_US_PER_10MS         180U
 #define HCFG_SERVO_DIRECTION                        1L
 
 /* 初始滚球 PD 参数；必须在装车后从小 Kp 开始复核。 */

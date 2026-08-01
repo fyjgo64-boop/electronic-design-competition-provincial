@@ -106,6 +106,12 @@ def init_uart4():
 def serial_send(port, payload):
     if port is None:
         return False
+    try:
+        port.write_str(payload)
+        return True
+    except Exception as exc:
+        print("UART4 write failed:", exc)
+        return False
 
 
 def serial_extract_frames(rx_buffer, received):
@@ -144,12 +150,6 @@ def parse_stm32_state(frame):
         )
     except Exception:
         return None
-    try:
-        port.write_str(payload)
-        return True
-    except Exception as exc:
-        print("UART4 write failed:", exc)
-        return False
 
 
 def point_in_rect(x, y, rect):
