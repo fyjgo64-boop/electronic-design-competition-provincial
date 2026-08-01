@@ -21,6 +21,10 @@
 volatile uint32_t g_main_loop_count;
 volatile uint32_t g_lcd_elapsed_ms;
 volatile uint8_t g_lcd_timing_running;
+#if HCFG_BENCH_SERVO_CALIBRATION_LOCK
+volatile int32_t g_bench_servo_calibration_angle_deg =
+    HCFG_BENCH_STARTUP_SERVO_ANGLE_DEG;
+#endif
 
 static void StartButton_Init(void)
 {
@@ -135,9 +139,8 @@ int main(void)
     HMission_Init();
 #if HCFG_BENCH_MOTOR_LOCKOUT
     /*
-     * Bench installation is mechanically reversed: the software 70-degree
-     * endpoint (1278 us) is the mechanism's approximately 179-degree pose.
-     * Keep the explicitly configured pose after every reset.
+     * Hold the MaixCAM2-measured horizontal pose after reset. Mission/UART
+     * control may take over later; the four drive motors remain hard-locked.
      */
     BallServoControl_SetManualAngle(HCFG_BENCH_STARTUP_SERVO_ANGLE_DEG);
 #endif
@@ -171,6 +174,13 @@ int main(void)
             Encoder_Update10ms();
             BallServoControl_Update10ms();
             HMission_Update10ms();
+#if HCFG_BENCH_SERVO_CALIBRATION_LOCK
+            /* Keep calibration endpoints independent of UART and mission control. */
+            BallServoControl_SetManualAngle(g_bench_servo_calibration_angle_deg);
+            g_ball_servo_state.output_pulse_us =
+                g_ball_servo_state.requested_pulse_us;
+            Servo_HPS0618SG_SetPulseUs(g_ball_servo_state.output_pulse_us);
+#endif
 #if HCFG_BENCH_MOTOR_LOCKOUT
             /* 台架锁止：不进入速度环，持续清零全部PWM和方向输出。 */
             SpeedControl_StopImmediate();

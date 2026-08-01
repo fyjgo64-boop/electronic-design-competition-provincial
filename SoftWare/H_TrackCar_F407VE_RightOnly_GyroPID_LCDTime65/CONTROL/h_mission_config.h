@@ -10,7 +10,8 @@
 #define HCFG_BENCH_MOTOR_LOCKOUT                  1U
 #define HCFG_BENCH_UART_AUTO_START                 1U
 #define HCFG_BENCH_BALL_ONLY                       1U
-#define HCFG_BENCH_STARTUP_SERVO_ANGLE_DEG         70L
+#define HCFG_BENCH_SERVO_CALIBRATION_LOCK          0U
+#define HCFG_BENCH_STARTUP_SERVO_ANGLE_DEG        103L
 
 /* LF04 中间 D2/D3 巡线。 */
 #define HCFG_LINE_STRAIGHT_SPEED             950
@@ -44,13 +45,13 @@
 #define HCFG_TASK3_TIME_LIMIT_MS                 5000UL
 
 /*
- * 当前机构只允许 70~179 度，对应 1278~2489 us。小角度为快速下降方向；
- * 上升保持柔和限速，下降使用独立快速限速。方向不对只改 DIRECTION。
+ * 实测机构安全范围为 70~170 度；MaixCAM2 双向滚球标定得到水平角
+ * 103 度（1644 us）。小角度为快速下降方向，上升保持柔和限速。
  */
 #define HCFG_SERVO_SAFE_MIN_US                  1278U
-#define HCFG_SERVO_NEUTRAL_US                   1910U
-#define HCFG_SERVO_SAFE_MAX_US                  2489U
-#define HCFG_SERVO_CONTROL_LIMIT_US              632L
+#define HCFG_SERVO_NEUTRAL_US                   1644U
+#define HCFG_SERVO_SAFE_MAX_US                  2388U
+#define HCFG_SERVO_CONTROL_LIMIT_US              744L
 #define HCFG_SERVO_RISE_SLEW_US_PER_10MS          25U
 #define HCFG_SERVO_FALL_SLEW_US_PER_10MS         180U
 #define HCFG_SERVO_DIRECTION                       -1L
