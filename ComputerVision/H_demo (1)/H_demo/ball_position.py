@@ -165,11 +165,15 @@ class BallTrackManager:
         image_height,
         yolo_acquire_score=0.22,
         yolo_track_score=0.07,
+        yolo_reacquire_score=0.45,
+        yolo_reacquire_gate_px=220.0,
         axis_gate_px=24.0,
         track_gate_px=58.0,
         hold_ms=180,
         reset_ms=320,
         cv_acquire_score=0.72,
+        cv_endpoint_acquire_score=0.62,
+        cv_endpoint_margin=0.10,
         cv_confirm_frames=2,
     ):
         self.axis_start = axis_start
@@ -178,11 +182,15 @@ class BallTrackManager:
         self.image_height = int(image_height)
         self.yolo_acquire_score = float(yolo_acquire_score)
         self.yolo_track_score = float(yolo_track_score)
+        self.yolo_reacquire_score = float(yolo_reacquire_score)
+        self.yolo_reacquire_gate_px = float(yolo_reacquire_gate_px)
         self.axis_gate_px = float(axis_gate_px)
         self.track_gate_px = float(track_gate_px)
         self.hold_ms = int(hold_ms)
         self.reset_ms = int(reset_ms)
         self.cv_acquire_score = float(cv_acquire_score)
+        self.cv_endpoint_acquire_score = float(cv_endpoint_acquire_score)
+        self.cv_endpoint_margin = float(cv_endpoint_margin)
         self.cv_confirm_frames = int(cv_confirm_frames)
         self.filter = AdaptiveAlphaBetaFilter()
         self.last_measure_ms = None
@@ -227,6 +235,24 @@ class BallTrackManager:
             return False
         return True
 
+    def _track_limit(self, measurement):
+        """Allow a strong YOLO result to recover after fast motion/reversal.
+
+        The normal gate stays deliberately narrow for low-confidence YOLO and
+        traditional-CV candidates, so ruler ticks and pipe reflections cannot
+        make the track jump.  A model result above the reacquisition threshold
+        has already passed class, size and pipe-axis gates and may use a wider
+        physically bounded gate.
+        """
+        speed_allowance = min(55.0, abs(self.filter.vx) * 0.045)
+        limit = self.track_gate_px + speed_allowance
+        if (
+            measurement.source == SOURCE_YOLO
+            and measurement.score >= self.yolo_reacquire_score
+        ):
+            limit = max(limit, self.yolo_reacquire_gate_px)
+        return limit
+
     def select_yolo(self, objects, now_ms):
         expected = self.expected_point(now_ms)
         best = None
@@ -257,23 +283,34 @@ class BallTrackManager:
                 (measurement.x, measurement.y), self.axis_start, self.axis_end
             )
             track_distance = 0.0
+            track_limit = self.track_gate_px
             if expected is not None:
                 track_distance = math.hypot(
                     measurement.x - expected[0], measurement.y - expected[1]
                 )
-                speed_allowance = min(55.0, abs(self.filter.vx) * 0.045)
-                if track_distance > self.track_gate_px + speed_allowance:
+                track_limit = self._track_limit(measurement)
+                if track_distance > track_limit:
                     continue
             rank = 2.2 * measurement.score - axis_distance / self.axis_gate_px
             if expected is not None:
-                rank -= 0.65 * track_distance / max(1.0, self.track_gate_px)
+                rank -= 0.65 * track_distance / max(1.0, track_limit)
             if rank > best_rank:
                 best_rank = rank
                 best = measurement
         return best
 
     def _accept_cv_acquisition(self, measurement):
-        if measurement.score < self.cv_acquire_score:
+        axis_ratio, _ = project_onto_axis(
+            (measurement.x, measurement.y), self.axis_start, self.axis_end
+        )
+        near_endpoint = (
+            axis_ratio <= self.cv_endpoint_margin
+            or axis_ratio >= 1.0 - self.cv_endpoint_margin
+        )
+        threshold = (
+            self.cv_endpoint_acquire_score if near_endpoint else self.cv_acquire_score
+        )
+        if measurement.score < threshold:
             self.cv_pending = None
             self.cv_pending_count = 0
             return False
@@ -297,8 +334,7 @@ class BallTrackManager:
                 return None
         elif expected is not None:
             distance = math.hypot(measurement.x - expected[0], measurement.y - expected[1])
-            speed_allowance = min(55.0, abs(self.filter.vx) * 0.045)
-            if distance > self.track_gate_px + speed_allowance:
+            if distance > self._track_limit(measurement):
                 return None
         self.cv_pending = None
         self.cv_pending_count = 0

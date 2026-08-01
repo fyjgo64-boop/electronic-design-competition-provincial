@@ -1,7 +1,7 @@
 id: ball_position
 name: Ball Position
 name[zh]: 钢珠位置
-version: 0.4.0
+version: 0.4.1
 icon:
 author: liuargo
 desc: H task vision, RTSP streaming and UART4 task controller.

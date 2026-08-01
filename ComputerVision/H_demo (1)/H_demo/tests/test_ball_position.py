@@ -46,12 +46,42 @@ class BallPositionTests(unittest.TestCase):
         obj = FakeObject(300, 10, score=0.99)
         self.assertIsNone(tracker.select_yolo([obj], 0))
 
+    def test_strong_yolo_can_reacquire_after_fast_position_jump(self):
+        tracker = self.make_tracker()
+        start = BallMeasurement(100, 89, 0.8, SOURCE_YOLO, radius=10)
+        tracker.update(start, 0)
+
+        # The 200 px jump models a short missed interval during a fast roll.
+        strong = tracker.select_yolo([FakeObject(290, 79, score=0.55)], 30)
+        self.assertIsNotNone(strong)
+        self.assertEqual(tracker.update(strong, 30).validity, 1)
+
+    def test_weak_yolo_cannot_make_large_track_jump(self):
+        tracker = self.make_tracker()
+        start = BallMeasurement(100, 89, 0.8, SOURCE_YOLO, radius=10)
+        tracker.update(start, 0)
+        self.assertIsNone(tracker.select_yolo([FakeObject(290, 79, score=0.08)], 30))
+
     def test_cv_requires_two_consistent_frames_to_acquire(self):
         tracker = self.make_tracker()
         a = BallMeasurement(638, 89, 0.95, SOURCE_CIRCLE, radius=14)
         self.assertEqual(tracker.update(a, 0).validity, 0)
         b = BallMeasurement(637, 89, 0.94, SOURCE_CIRCLE, radius=14)
         self.assertEqual(tracker.update(b, 20).validity, 1)
+
+    def test_endpoint_circle_uses_partial_ball_acquisition_threshold(self):
+        tracker = self.make_tracker()
+        a = BallMeasurement(605, 89, 0.65, SOURCE_CIRCLE, radius=14)
+        self.assertEqual(tracker.update(a, 0).validity, 0)
+        b = BallMeasurement(606, 89, 0.65, SOURCE_CIRCLE, radius=14)
+        self.assertEqual(tracker.update(b, 20).validity, 1)
+
+    def test_same_moderate_circle_does_not_acquire_in_pipe_center(self):
+        tracker = self.make_tracker()
+        a = BallMeasurement(315, 89, 0.65, SOURCE_CIRCLE, radius=14)
+        b = BallMeasurement(316, 89, 0.65, SOURCE_CIRCLE, radius=14)
+        self.assertEqual(tracker.update(a, 0).validity, 0)
+        self.assertEqual(tracker.update(b, 20).validity, 0)
 
     def test_short_dropout_is_predicted_then_becomes_lost(self):
         tracker = self.make_tracker()
