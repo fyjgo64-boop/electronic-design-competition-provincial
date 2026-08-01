@@ -266,6 +266,10 @@ void HMission_ProcessCommands(void)
                 g_h_mission_state.selected_task = task;
                 g_h_mission_state.mode = H_MISSION_ARMED;
                 g_h_mission_state.armed = 1U;
+#if HCFG_BENCH_MOTOR_LOCKOUT && HCFG_BENCH_UART_AUTO_START
+                /* No physical PE4 press is needed while the drive is hard-locked. */
+                HMission_PhysicalStart();
+#endif
             }
             break;
         case MAIXCAM_CMD_STOP:

@@ -8,6 +8,7 @@
 
 /* 台架调试硬锁：1 时主循环不调用速度环，四路 PWM 始终保持 0。装车后改为 0。 */
 #define HCFG_BENCH_MOTOR_LOCKOUT                  1U
+#define HCFG_BENCH_UART_AUTO_START                 1U
 
 /* LF04 中间 D2/D3 巡线。 */
 #define HCFG_LINE_STRAIGHT_SPEED             950
@@ -49,7 +50,7 @@
 #define HCFG_SERVO_CONTROL_LIMIT_US              630L
 #define HCFG_SERVO_RISE_SLEW_US_PER_10MS          25U
 #define HCFG_SERVO_FALL_SLEW_US_PER_10MS         180U
-#define HCFG_SERVO_DIRECTION                        1L
+#define HCFG_SERVO_DIRECTION                       -1L
 
 /* 初始滚球 PD 参数；必须在装车后从小 Kp 开始复核。 */
 #define HCFG_BALL_KP_NUM                           58L
