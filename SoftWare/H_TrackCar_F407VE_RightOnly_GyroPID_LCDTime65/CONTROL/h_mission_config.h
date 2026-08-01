@@ -7,8 +7,8 @@
  */
 
 /* 台架调试硬锁：1 时主循环不调用速度环，四路 PWM 始终保持 0。装车后改为 0。 */
-#define HCFG_BENCH_MOTOR_LOCKOUT                  1U
-#define HCFG_BENCH_UART_AUTO_START                 1U
+#define HCFG_BENCH_MOTOR_LOCKOUT                  0U
+#define HCFG_BENCH_UART_AUTO_START                 0U
 
 /* LF04 中间 D2/D3 巡线。 */
 #define HCFG_LINE_STRAIGHT_SPEED             950
