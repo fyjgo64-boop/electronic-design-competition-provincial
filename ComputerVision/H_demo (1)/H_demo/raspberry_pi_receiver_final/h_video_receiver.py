@@ -52,7 +52,7 @@ LOG_DIR = pathlib.Path.home() / "H_Video" / "logs"
 MIN_VALID_BYTES = 64 * 1024
 
 
-def tcp_open(host: str, port: int = RTSP_PORT, timeout: float = 0.2) -> bool:
+def tcp_open(host: str, port: int = RTSP_PORT, timeout: float = 0.8) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):
             return True
@@ -96,7 +96,7 @@ def discover_rtsp_url(requested: str) -> Optional[str]:
     candidates.extend(f"rtsp://{host}:{RTSP_PORT}/live" for host in KNOWN_MAIX_HOSTS)
     for url in candidates:
         host = urllib.parse.urlparse(url).hostname
-        if host and tcp_open(host, RTSP_PORT, 0.7):
+        if host and tcp_open(host, RTSP_PORT, 1.5):
             return url
 
     hosts: list[str] = []
