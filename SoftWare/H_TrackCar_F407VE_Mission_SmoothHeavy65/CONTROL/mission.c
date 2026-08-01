@@ -94,6 +94,16 @@ static void Mission_HandleRemoteCommand(void)
     uint8_t task;
     MaixCam_Command_t command = MaixCam_UART_TakeCommand(&task);
 
+    /* TASK and TARGET can arrive in the same 10 ms period.  selected_task is
+       state, not an edge-triggered command, so always synchronize it while
+       stopped even if TARGET is the last queued command. */
+    if ((Mission_IsStoppedState(g_mission_status.state) != 0U) &&
+        (g_maixcam_state.selected_task >= 1U) &&
+        (g_maixcam_state.selected_task <= 6U))
+    {
+        g_mission_status.selected_task = g_maixcam_state.selected_task;
+    }
+
     if (command == MAIXCAM_CMD_STOP)
     {
         if (Mission_IsStoppedState(g_mission_status.state) == 0U)
