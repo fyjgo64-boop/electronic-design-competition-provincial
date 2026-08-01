@@ -16,6 +16,7 @@
 #define HCFG_LINE_SEARCH_SPEED               620
 #define HCFG_LINE_CORRECTION                  450
 #define HCFG_LINE_SEARCH_CORRECTION           300
+#define HCFG_LINE_LOST_STOP_CYCLES              3U
 
 /* 起点 A 为约 5 cm 横线：先确认离开，再允许重返 A 停车。 */
 #define HCFG_START_LEAVE_CONFIRM_CYCLES         5U

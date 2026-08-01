@@ -99,7 +99,8 @@ static void UpdateLcd(void)
     }
     else if ((mode == H_MISSION_FAULT_VISION) ||
              (mode == H_MISSION_FAULT_MOTOR) ||
-             (mode == H_MISSION_FAULT_TIMEOUT))
+             (mode == H_MISSION_FAULT_TIMEOUT) ||
+             (mode == H_MISSION_FAULT_LINE))
     {
         g_lcd_timing_running = 0U;
         BSP_OpenMV_LCD_ShowError();

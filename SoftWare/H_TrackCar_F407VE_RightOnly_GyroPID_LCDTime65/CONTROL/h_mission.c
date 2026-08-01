@@ -30,8 +30,8 @@ const Tracking_UserConfig_t g_tracking_user_config =
     80
 };
 
-static int16_t s_last_line_correction;
 static uint16_t s_status_cycles;
+static uint8_t s_middle_lost_cycles;
 
 static int32_t AbsI32(int32_t value)
 {
@@ -141,6 +141,22 @@ static void UpdateLineDrive(void)
         return;
     }
 
+    /* Steering uses D2/D3 only. Never keep searching forward if both are lost. */
+    if (middle_black == 0U)
+    {
+        if (s_middle_lost_cycles < HCFG_LINE_LOST_STOP_CYCLES)
+            s_middle_lost_cycles++;
+        g_h_mission_state.line_correction = 0;
+        g_h_mission_state.gyro_correction = 0;
+        g_h_mission_state.left_target = 0;
+        g_h_mission_state.right_target = 0;
+        SpeedControl_SetSideTargets(0, 0);
+        if (s_middle_lost_cycles >= HCFG_LINE_LOST_STOP_CYCLES)
+            StopMission(H_MISSION_FAULT_LINE, 1U);
+        return;
+    }
+    s_middle_lost_cycles = 0U;
+
     if (middle_black == 0x06U)
     {
         base_speed = HCFG_LINE_STRAIGHT_SPEED;
@@ -150,20 +166,13 @@ static void UpdateLineDrive(void)
     {
         base_speed = HCFG_LINE_CORNER_SPEED;
         correction = HCFG_LINE_CORRECTION;
-        s_last_line_correction = correction;
     }
     else if (middle_black == 0x02U)
     {
         base_speed = HCFG_LINE_CORNER_SPEED;
         correction = -HCFG_LINE_CORRECTION;
-        s_last_line_correction = correction;
     }
-    else
-    {
-        base_speed = HCFG_LINE_SEARCH_SPEED;
-        correction = (s_last_line_correction >= 0) ?
-            HCFG_LINE_SEARCH_CORRECTION : -HCFG_LINE_SEARCH_CORRECTION;
-    }
+    else return; /* middle_black==0 is handled by the fail-safe above. */
 
     gyro = GyroDamping();
     total = ClampTarget((int32_t)correction - gyro);
@@ -233,8 +242,8 @@ void HMission_Init(void)
     g_h_mission_state.settle_cycles = 0U;
     g_h_mission_state.leave_cycles = 0U;
     g_h_mission_state.finish_cycles = 0U;
-    s_last_line_correction = -HCFG_LINE_SEARCH_CORRECTION;
     s_status_cycles = 0U;
+    s_middle_lost_cycles = 0U;
     StopDrive();
     BallServoControl_SetNeutral();
 }
@@ -314,7 +323,7 @@ void HMission_PhysicalStart(void)
     g_h_mission_state.settle_cycles = 0U;
     g_h_mission_state.leave_cycles = 0U;
     g_h_mission_state.finish_cycles = 0U;
-    s_last_line_correction = -HCFG_LINE_SEARCH_CORRECTION;
+    s_middle_lost_cycles = 0U;
 
     if ((task == 1U) || (task == 2U)) BallServoControl_SetNeutral();
     else if (task == 3U)

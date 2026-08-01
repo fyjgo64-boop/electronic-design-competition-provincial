@@ -248,7 +248,10 @@ def draw_screen_ui(
     screen.draw_rect(0, height - 98, width, 98, COLOR_BLACK, -1)
 
     screen.draw_string(8, 6, "H DEMO / RTSP :8554/live", COLOR_WHITE, scale=1.15, thickness=2)
-    state_names = ("READY", "ARMED", "RUN", "DONE", "STOP", "V-ERR", "M-ERR", "T-ERR")
+    state_names = (
+        "READY", "ARMED", "RUN", "DONE", "STOP",
+        "V-ERR", "M-ERR", "T-ERR", "L-ERR",
+    )
     if 0 <= stm32_state < len(state_names):
         state_text = "{} Q{} {:05.2f}s".format(
             state_names[stm32_state], selected_task, stm32_elapsed_ms / 1000.0
