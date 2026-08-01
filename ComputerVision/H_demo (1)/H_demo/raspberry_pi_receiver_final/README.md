@@ -50,8 +50,9 @@ sudo ./hotspot_setup.sh --activate
 - 树莓派地址：`192.168.50.1`
 - 2.4 GHz、信道 6
 
-切换后在 MaixCAM2 设置中连接 `H-VIDEO`。接收程序会自动发现其地址，不依赖
-赛场互联网或固定 DHCP 地址。
+MaixCAM2 已在 `/boot/wpa_supplicant.conf` 预存 `H-VIDEO`（优先级 100），
+树莓派热点出现后会优先自动加入。接收程序会自动发现其地址，不依赖赛场互联网
+或固定 DHCP 地址。若更换系统镜像，再在 MaixCAM2 设置中重新保存该网络一次。
 
 ## 每次测试操作
 
