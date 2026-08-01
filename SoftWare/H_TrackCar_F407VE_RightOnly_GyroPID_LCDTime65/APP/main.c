@@ -135,9 +135,9 @@ int main(void)
     HMission_Init();
 #if HCFG_BENCH_MOTOR_LOCKOUT
     /*
-     * Bench installation is mechanically reversed: the software 179-degree
-     * endpoint (2488 us) is the lowered, approximately 70-degree pipe pose.
-     * Keep this pose after every reset so the ball can be placed safely.
+     * Bench installation is mechanically reversed: the software 70-degree
+     * endpoint (1278 us) is the mechanism's approximately 179-degree pose.
+     * Keep the explicitly configured pose after every reset.
      */
     BallServoControl_SetManualAngle(HCFG_BENCH_STARTUP_SERVO_ANGLE_DEG);
 #endif
