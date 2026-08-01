@@ -77,6 +77,7 @@ static uint8_t BallRequired(uint8_t task)
     return ((task >= 3U) && (task <= 6U)) ? 1U : 0U;
 }
 
+#if !(HCFG_BENCH_MOTOR_LOCKOUT && HCFG_BENCH_BALL_ONLY)
 static int32_t AverageEncoderDistance(void)
 {
     int32_t sum;
@@ -87,6 +88,7 @@ static int32_t AverageEncoderDistance(void)
     sum += AbsI32(Encoder_GetTotal(4U));
     return sum / 4L;
 }
+#endif
 
 static void UpdateFinishDetector(const LF04_Data_t *sensor)
 {
@@ -221,6 +223,35 @@ static void UpdateTask3(void)
         }
     }
 }
+
+#if HCFG_BENCH_MOTOR_LOCKOUT && HCFG_BENCH_BALL_ONLY
+/*
+ * Stationary bench validation for the ball-control portion of tasks 4~6.
+ * This path is compiled out of the competition firmware and never represents
+ * completion of the corresponding line-following/lap requirement.
+ */
+static void UpdateBenchBallOnly(int32_t target_centi_cm)
+{
+    StopDrive();
+    BallServoControl_SetAutomaticTarget(target_centi_cm);
+    if ((g_ball_servo_state.vision_ready != 0U) &&
+        (g_ball_servo_state.vision_validity == 1U) &&
+        (AbsI32(g_ball_servo_state.position_centi_cm - target_centi_cm) <=
+            HCFG_BALL_SETTLE_ERROR_CENTI_CM) &&
+        (AbsI32(g_ball_servo_state.velocity_centi_cm_s) <=
+            HCFG_BALL_SETTLE_SPEED_CENTI_CM_S))
+    {
+        if (g_h_mission_state.settle_cycles < 0xFFFFU)
+            g_h_mission_state.settle_cycles++;
+    }
+    else
+    {
+        g_h_mission_state.settle_cycles = 0U;
+    }
+    if (g_h_mission_state.settle_cycles >= HCFG_BALL_SETTLE_CONFIRM_CYCLES)
+        StopMission(H_MISSION_COMPLETE, 0U);
+}
+#endif
 
 void HMission_Init(void)
 {
@@ -363,12 +394,31 @@ void HMission_Update10ms(void)
                 (g_h_mission_state.elapsed_ms >= HCFG_TASK3_TIME_LIMIT_MS))
                 StopMission(H_MISSION_FAULT_TIMEOUT, 1U);
         }
-        else if ((task == 2U) || (task == 5U) || (task == 6U))
+        else if (task == 2U)
         {
             UpdateLineDrive();
             if ((g_h_mission_state.mode == H_MISSION_RUNNING) &&
-                (((task == 2U) && (g_h_mission_state.elapsed_ms >= 20000UL)) ||
-                 ((task >= 5U) && (g_h_mission_state.elapsed_ms >= 30000UL))))
+                (g_h_mission_state.elapsed_ms >= 20000UL))
+                StopMission(H_MISSION_FAULT_TIMEOUT, 1U);
+        }
+#if HCFG_BENCH_MOTOR_LOCKOUT && HCFG_BENCH_BALL_ONLY
+        else if ((task >= 4U) && (task <= 6U))
+        {
+            int32_t target = (task == 6U) ?
+                g_h_mission_state.task6_target_centi_cm : 0L;
+            uint32_t limit_ms = (task == 4U) ? 8000UL : 30000UL;
+
+            UpdateBenchBallOnly(target);
+            if ((g_h_mission_state.mode == H_MISSION_RUNNING) &&
+                (g_h_mission_state.elapsed_ms >= limit_ms))
+                StopMission(H_MISSION_FAULT_TIMEOUT, 1U);
+        }
+#else
+        else if ((task == 5U) || (task == 6U))
+        {
+            UpdateLineDrive();
+            if ((g_h_mission_state.mode == H_MISSION_RUNNING) &&
+                (g_h_mission_state.elapsed_ms >= 30000UL))
                 StopMission(H_MISSION_FAULT_TIMEOUT, 1U);
         }
         else if (task == 4U)
@@ -388,6 +438,7 @@ void HMission_Update10ms(void)
                 (g_h_mission_state.elapsed_ms >= 8000UL))
                 StopMission(H_MISSION_FAULT_TIMEOUT, 1U);
         }
+#endif
     }
     else
     {
