@@ -10,6 +10,7 @@
 #define HCFG_BENCH_MOTOR_LOCKOUT                  1U
 #define HCFG_BENCH_UART_AUTO_START                 1U
 #define HCFG_BENCH_BALL_ONLY                       1U
+#define HCFG_BENCH_STARTUP_SERVO_ANGLE_DEG        179L
 
 /* LF04 中间 D2/D3 巡线。 */
 #define HCFG_LINE_STRAIGHT_SPEED             950

@@ -133,6 +133,14 @@ int main(void)
     MaixCam_UART_Init();
     BallServoControl_Init();
     HMission_Init();
+#if HCFG_BENCH_MOTOR_LOCKOUT
+    /*
+     * Bench installation is mechanically reversed: the software 179-degree
+     * endpoint (2488 us) is the lowered, approximately 70-degree pipe pose.
+     * Keep this pose after every reset so the ball can be placed safely.
+     */
+    BallServoControl_SetManualAngle(HCFG_BENCH_STARTUP_SERVO_ANGLE_DEG);
+#endif
     BSP_OpenMV_LCD_Init();
 
     Motor_StopAll();
