@@ -106,6 +106,44 @@ def init_uart4():
 def serial_send(port, payload):
     if port is None:
         return False
+
+
+def serial_extract_frames(rx_buffer, received):
+    """Return (remaining_buffer, complete '$...*' frames)."""
+    try:
+        chunk = received.decode()
+    except Exception:
+        chunk = str(received)
+    rx_buffer = (rx_buffer + chunk)[-512:]
+    frames = []
+    while True:
+        start = rx_buffer.find("$")
+        if start < 0:
+            return "", frames
+        end = rx_buffer.find("*", start)
+        if end < 0:
+            return rx_buffer[start:], frames
+        frames.append(rx_buffer[start : end + 1])
+        rx_buffer = rx_buffer[end + 1 :]
+
+
+def parse_stm32_state(frame):
+    """Parse $STATE,task,state,elapsed_ms,ball_valid,+position* or return None."""
+    if not frame.startswith("$STATE,") or not frame.endswith("*"):
+        return None
+    fields = frame[7:-1].split(",")
+    if len(fields) != 5:
+        return None
+    try:
+        return (
+            int(fields[0]),
+            int(fields[1]),
+            int(fields[2]),
+            int(fields[3]),
+            float(fields[4]),
+        )
+    except Exception:
+        return None
     try:
         port.write_str(payload)
         return True
@@ -201,6 +239,8 @@ def draw_screen_ui(
     ball_source,
     ball_score,
     fps,
+    stm32_state,
+    stm32_elapsed_ms,
 ):
     width = screen.width()
     height = screen.height()
@@ -208,12 +248,21 @@ def draw_screen_ui(
     screen.draw_rect(0, height - 98, width, 98, COLOR_BLACK, -1)
 
     screen.draw_string(8, 6, "H DEMO / RTSP :8554/live", COLOR_WHITE, scale=1.15, thickness=2)
-    state_color = COLOR_GREEN if armed else COLOR_YELLOW
-    state_text = (
-        "ARMED Q{} T{:+.1f}".format(selected_task, target_cm)
-        if armed
-        else "READY Q{} T{:+.1f}".format(selected_task, target_cm)
-    )
+    state_names = ("READY", "ARMED", "RUN", "DONE", "STOP", "V-ERR", "M-ERR", "T-ERR")
+    if 0 <= stm32_state < len(state_names):
+        state_text = "{} Q{} {:05.2f}s".format(
+            state_names[stm32_state], selected_task, stm32_elapsed_ms / 1000.0
+        )
+        state_color = COLOR_RED if stm32_state >= 5 else (
+            COLOR_GREEN if stm32_state in (2, 3) else COLOR_YELLOW
+        )
+    else:
+        state_color = COLOR_GREEN if armed else COLOR_YELLOW
+        state_text = (
+            "ARMED Q{} T{:+.1f}".format(selected_task, target_cm)
+            if armed
+            else "READY Q{} T{:+.1f}".format(selected_task, target_cm)
+        )
     screen.draw_string(8, 38, state_text, state_color, scale=1.05, thickness=2)
     serial_text = "UART LINK" if uart_link else "UART WAIT"
     screen.draw_string(
@@ -328,6 +377,9 @@ def main():
     ball_source = "LOST"
     ball_score = 0.0
     uart_link = False
+    serial_rx_buffer = ""
+    stm32_state = -1
+    stm32_elapsed_ms = 0
     last_stats_ms = 0
     measured_count = 0
     fallback_count = 0
@@ -344,7 +396,16 @@ def main():
                     received = serial_port.read()
                     if received:
                         uart_link = True
-                        print("UART4 RX:", received)
+                        serial_rx_buffer, serial_frames = serial_extract_frames(
+                            serial_rx_buffer, received
+                        )
+                        for serial_frame in serial_frames:
+                            parsed_state = parse_stm32_state(serial_frame)
+                            if parsed_state is not None:
+                                state_task, stm32_state, stm32_elapsed_ms, _valid, _pos = parsed_state
+                                selected_task = state_task
+                                armed = stm32_state == 1
+                            print("UART4 RX:", serial_frame)
                 except Exception as exc:
                     print("UART4 read failed:", exc)
 
@@ -514,6 +575,8 @@ def main():
                 ball_source,
                 ball_score,
                 fps,
+                stm32_state,
+                stm32_elapsed_ms,
             )
             disp.show(screen, fit=image.Fit.FIT_FILL)
             print_debug("loop={}ms task={} armed={}".format(loop_ms, selected_task, armed))
