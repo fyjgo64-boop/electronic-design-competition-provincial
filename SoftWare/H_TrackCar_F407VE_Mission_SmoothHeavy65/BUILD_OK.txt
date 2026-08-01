@@ -1,0 +1,14 @@
+Project: USER\H_TrackCar_Mission_TM1637_65.uvprojx
+MCU: STM32F407VET6
+Library: STM32F4 Standard Peripheral Library
+Compiler: ARMCC 5.06 update 7
+Build result: 0 errors, 0 warnings
+
+Verified features:
+- Existing 65mm LF04 tracking and four-wheel speed PI retained
+- SPEED_LOAD_PWM_BOOST = 60
+- Encoder 1 and 3 direction reversal retained
+- PE4 debounced start button
+- TIM6 independent 1ms stopwatch
+- TM1637 PC4/PC5 time display
+- One-lap finish arming, A-marker confirmation, approach slowdown and stop

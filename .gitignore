@@ -23,6 +23,9 @@ Debug/
 Release/
 Objects/
 Listings/
+OBJ/
+*.crf
+*.lnp
 
 # Embedded firmware build artifacts
 *.o

@@ -129,12 +129,16 @@ def main() -> None:
                 f"{source_id}__f{frame_index:08d}__t{timestamp_ms:09d}.jpg"
             )
             destination = output_path / filename
-            if not cv2.imwrite(
-                str(destination),
+            encoded_ok, encoded = cv2.imencode(
+                ".jpg",
                 frame,
                 [cv2.IMWRITE_JPEG_QUALITY, args.jpeg_quality],
-            ):
+            )
+            if not encoded_ok:
                 raise RuntimeError(f"Failed to write: {destination}")
+            # cv2.imwrite() cannot reliably handle non-ASCII Windows paths.
+            # Python's pathlib can, so encode in memory and write the bytes.
+            destination.write_bytes(encoded.tobytes())
 
             sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
             manifest_rows.append(

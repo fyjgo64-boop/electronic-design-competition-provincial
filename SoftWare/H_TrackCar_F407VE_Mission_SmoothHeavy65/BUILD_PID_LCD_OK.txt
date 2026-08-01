@@ -1,0 +1,7 @@
+Keil rebuild: PASS
+Compiler: ARMCC V5.06 update 7 (build 960)
+Target: H_TrackCar_Mission_SmoothHeavy65
+Result: 0 Error(s), 0 Warning(s)
+Program size: Code=10130 RO-data=802 RW-data=44 ZI-data=2068
+Changes: fixed 10 ms scheduler, MG513X GMR CPR=56000,
+conditional-integration PI, target-reached diagnostics, OpenMV LCD SPI3 UI.

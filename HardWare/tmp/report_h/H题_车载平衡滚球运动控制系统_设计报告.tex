@@ -1,0 +1,469 @@
+\documentclass[UTF8,12pt,a4paper,oneside]{ctexart}
+
+\usepackage[a4paper,top=3.25cm,bottom=2.25cm,left=2.15cm,right=2.15cm,headheight=0pt,headsep=0pt,footskip=1.15cm]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{caption,subcaption,float}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{siunitx}
+\usepackage{hyperref}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,shapes.geometric}
+
+\setmainfont{Times New Roman}
+\setCJKmainfont{SimSun}
+\setCJKsansfont{SimHei}
+\newfontfamily\digitsfont{Times New Roman}
+\definecolor{techblue}{RGB}{21,86,132}
+\definecolor{techcyan}{RGB}{31,132,154}
+\definecolor{techgreen}{RGB}{35,126,78}
+\definecolor{softblue}{RGB}{235,245,250}
+\definecolor{softgray}{RGB}{244,246,248}
+\hypersetup{hidelinks,pdfauthor={},pdftitle={H题 车载平衡滚球运动控制系统设计报告}}
+
+\ctexset{
+  section={format=\raggedright\heiti\zihao{3}\color{techblue},beforeskip=0pt,afterskip=7pt},
+  subsection={format=\raggedright\heiti\zihao{4},beforeskip=4pt,afterskip=3pt},
+  subsubsection={format=\raggedright\heiti\zihao{-4},beforeskip=2pt,afterskip=1pt}
+}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[R]{\zihao{5}\thepage}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\fontsize{12pt}{22pt}\selectfont
+\setlist{nosep,leftmargin=2em,labelsep=.5em}
+\captionsetup{font={small},labelfont=bf,labelsep=quad,skip=3pt}
+\sisetup{detect-all,per-mode=symbol}
+
+\newcommand{\tighttext}{\fontsize{10.5pt}{16pt}\selectfont}
+\newcommand{\tabletext}{\fontsize{9.2pt}{13pt}\selectfont}
+\newcommand{\keypoint}[1]{\textcolor{techblue}{\heiti #1}}
+\newcommand{\blankresult}{\rule{1.3cm}{0.4pt}}
+
+\begin{document}
+
+% ----------------------------- 摘要页 -----------------------------
+\thispagestyle{fancy}
+\begin{center}
+  {\heiti\zihao{1}\color{techblue} H题~~车载平衡滚球运动控制系统}\par
+  \vspace{0.55cm}
+  {\heiti\zihao{2} 设计报告}\par
+  \vspace{0.75cm}
+  \rule{0.84\textwidth}{1.1pt}
+\end{center}
+
+\vspace{1.05cm}
+\noindent{\heiti\zihao{3}\color{techblue} 摘要}\par
+\vspace{0.25cm}
+
+本文设计一种车载平衡滚球运动控制系统。系统以STM32F407VET6为主控制器，采用四路红外传感器获取赛道偏差，四台带GMR编码器直流电机完成差速驱动，HWT101提供航向角与角速度反馈；构建“航向姿态外环—轮速PI内环”的底盘级联控制。MaixCAM2在车载端利用YOLO目标检测、固定槽轴投影及自适应$\alpha$-$\beta$滤波实时估计钢球位置与速度，并经串口送入滚球位置—速度复合控制器，舵机调节PPR管倾角。系统同时完成无线图传、录像回放、任务选择、计时显示和失联保护。软硬件采用分层状态机与独立供电支路，兼顾快速响应、抗干扰和现场可维护性。
+
+\vspace{0.45cm}
+\noindent{\heiti 关键词：}车载滚球；级联控制；机器视觉；MaixCAM2；STM32F407VET6；无线图传
+
+\vfill
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \fill[softblue,rounded corners=6pt] (0,0) rectangle (14.4,3.35);
+  \node[font=\heiti\zihao{4},text=techblue] at (7.2,2.95) {核心技术路线};
+  \foreach \x/\t/\s in {1.6/红外循迹/赛道偏差,4.5/航向级联/姿态稳定,7.35/视觉定位/球位速度,10.2/舵机控球/位置保持,13.0/无线图传/显示存储}{
+    \fill[white,draw=techcyan,line width=.7pt,rounded corners=4pt] (\x-1.15,.55) rectangle (\x+1.15,2.35);
+    \node[font=\heiti\zihao{-4},text=techblue] at (\x,1.75) {\t};
+    \node[font=\songti\zihao{5}] at (\x,1.13) {\s};
+  }
+  \foreach \a/\b in {2.78/3.30,5.68/6.15,8.53/9.03,11.38/11.83}{
+    \draw[-{Latex[length=2.5mm]},line width=.8pt,color=techcyan] (\a,1.45)--(\b,1.45);
+  }
+\end{tikzpicture}
+\end{center}
+
+\newpage
+
+% ----------------------------- 正文第1页 -----------------------------
+\section{系统方案与总体设计}
+\subsection{任务约束与设计指标}
+
+装置由四轮小车、长度为\SI{25}{cm}的PPR管凹槽、约\SI{1}{cm}钢球、倾角执行机构及车载摄像机构成。小车仅依靠红外传感器循迹，在环形线路上完成定点、直线和整圈运动；钢球需按指令到达中心或指定位置。图传发送端必须固定在车上并覆盖完整凹槽，接收端在赛道外实时显示、完整录像并支持回放。由此将系统分解为底盘轨迹控制、滚球平衡控制、视觉测量、图传记录和人机交互五个相互解耦的子系统。
+
+\subsection{总体架构}
+
+系统采用“高速执行层+智能感知层+场外接收层”结构。STM32以\SI{100}{Hz}完成编码器采样、轮速闭环、航向校正、球位控制及安全状态判断；MaixCAM2运行轻量化神经网络并输出球位；树莓派5作为场外图传接收、显示和存储终端。数据流与控制流如图\ref{fig:architecture}所示。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=5mm and 7mm,>=Latex,
+  block/.style={draw=techblue,fill=softblue,rounded corners=3pt,minimum height=9mm,minimum width=24mm,align=center,font=\zihao{5}},
+  sensor/.style={draw=techgreen,fill=white,rounded corners=3pt,minimum height=8mm,minimum width=21mm,align=center,font=\zihao{5}},
+  act/.style={draw=orange!75!black,fill=orange!8,rounded corners=3pt,minimum height=8mm,minimum width=22mm,align=center,font=\zihao{5}}]
+  \node[sensor] (lf) {LF04\\四路红外};
+  \node[sensor,below=of lf] (imu) {HWT101\\航向/角速度};
+  \node[sensor,below=of imu] (enc) {四路GMR\\编码器};
+  \node[block,right=10mm of imu,minimum width=38mm,minimum height=29mm] (mcu) {STM32F407VET6\\任务状态机\\级联运动控制};
+  \node[act,right=11mm of mcu,yshift=10mm] (drv) {双D50A驱动\\四台MG513X};
+  \node[act,right=11mm of mcu,yshift=-10mm] (servo) {TIM8 PWM\\倾角舵机};
+  \node[sensor,above=12mm of mcu,xshift=8mm,minimum width=33mm] (cam) {MaixCAM2\\YOLO+时域滤波};
+  \node[block,right=10mm of cam,minimum width=29mm] (pi) {树莓派5\\实时显示/录像};
+  \node[act,below=9mm of mcu,minimum width=38mm] (lcd) {按键任务选择+ST7735计时显示};
+  \draw[->,line width=.75pt] (lf)--(mcu);
+  \draw[->,line width=.75pt] (imu)--(mcu);
+  \draw[->,line width=.75pt] (enc)--(mcu);
+  \draw[->,line width=.75pt] (cam)--node[above,font=\zihao{5}]{UART 115200}(mcu);
+  \draw[->,line width=.75pt] (mcu)--(drv);
+  \draw[->,line width=.75pt] (mcu)--(servo);
+  \draw[<->,line width=.75pt] (mcu)--(lcd);
+  \draw[->,line width=.75pt,dashed] (cam)--node[above,font=\zihao{5}]{Wi-Fi视频流}(pi);
+  \draw[->,line width=.75pt] (drv.east) -- ++(4mm,0) |- node[pos=.78,right,font=\zihao{5}]{车体运动} (servo.east);
+\end{tikzpicture}
+\caption{系统总体架构与信息流}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{工作流程}
+
+上电后主控完成传感器自检、视觉握手和零偏初始化，显示屏给出任务号0002～0006。按下启动键后计时与运动同步开始；循迹环给出基础车速和期望航向，姿态环修正左右轮差速，滚球环同步调整舵机。视觉数据超过\SI{200}{ms}未更新、惯导超过\SI{300}{ms}失联或丢线超过\SI{1}{s}时，系统立即封锁PWM并进入故障态。
+
+\newpage
+
+% ----------------------------- 正文第2页 -----------------------------
+\section{方案论证与硬件选型}
+\subsection{关键方案比较}
+
+\begin{table}[H]
+\centering
+\tabletext
+\caption{关键子系统方案比较}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.35cm}X X >{\raggedright\arraybackslash}p{2.2cm}}
+\toprule
+对象 & 方案一 & 方案二 & 选用结论 \\
+\midrule
+钢球测量 & 传统阈值/霍夫圆：运算量小，但金属高光、刻度线和管壁反射易造成伪圆 & YOLO检测+槽轴投影+时域滤波：对高光、刻线、局部模糊更稳健 & 方案二，传统CV仅作调试辅助 \\
+底盘循迹 & 仅用红外偏差直接差速，弯道响应快但直线航向易漂移 & 红外生成期望航向，HWT101闭合航向/角速度外环 & 方案二，形成级联控制 \\
+滚球控制 & 单位置比例控制，调参简单但易过冲和静差 & 位置—速度复合控制，含积分限幅、舵机斜率限制 & 方案二 \\
+图传网络 & 依赖赛场路由器，部署简单但外部网络不可控 & 树莓派建立独立热点，MaixCAM2主动接入并推流 & 方案二 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{主控与执行器}
+
+STM32F407VET6具备充足的通用定时器、编码器接口和串口资源。TIM1四通道统一输出\SI{20}{kHz}电机PWM，避免可闻噪声；TIM2～TIM5分别工作在编码器模式，直接完成四轮正交计数；TIM8输出\SI{50}{Hz}舵机脉冲。四台MG513X GMR减速电机形成四轮差速底盘，按每电机输出轴一圈约56000计数标定速度，双D50A驱动器承担大电流换向。
+
+\subsection{感知与交互}
+
+LF04四路数字量分别接PB6～PB9，读取赛道横向偏差；HWT101经USART2（\SI{9600}{bit/s}）输出航向角与$z$轴角速度。MaixCAM2经USART1（\SI{115200}{bit/s}）发送球位报文，同时通过无线链路向树莓派5推送视频。ST7735R显示屏显示任务号和秒表，PE2～PE5四按键用于模式、目标位置、启动及急停。
+
+\begin{table}[H]
+\centering
+\tabletext
+\caption{主要器件与选型依据}
+\begin{tabularx}{\textwidth}{p{3.1cm}p{3.0cm}X}
+\toprule
+模块 & 型号/数量 & 作用与选型依据 \\
+\midrule
+主控制器 & STM32F407VET6×1 & \SI{168}{MHz}，定时器和串口资源充分，满足多闭环实时性 \\
+视觉端 & MaixCAM2×1 & 端侧NPU推理、摄像、显示和无线推流一体化 \\
+图传接收端 & 树莓派5 8GB×1 & 建立独立热点，显示、录制并快速回放视频 \\
+驱动机构 & MG513X GMR×4，D50A×2 & 编码器闭环四轮驱动，电流裕量充足 \\
+姿态/循迹 & HWT101×1，LF04×1 & 航向角速度反馈与赛事要求的红外循迹 \\
+倾角执行器 & \SI{5}{V}舵机×1 & 直接调节PPR管倾角，机械结构紧凑 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\newpage
+
+% ----------------------------- 正文第3页 -----------------------------
+\section{底盘运动控制理论与实现}
+\subsection{差速运动学与循迹误差}
+
+四轮同侧同速，可等效为两轮差速模型。设左右侧线速度为$v_L,v_R$，轮距为$B$，则车体纵向速度与角速度为
+\begin{equation}
+v=\frac{v_R+v_L}{2},\qquad \omega=\frac{v_R-v_L}{B}.
+\end{equation}
+LF04从左至右记为$s_1\sim s_4$，以加权质心计算归一化偏差
+\begin{equation}
+e_l=\frac{-3s_1-s_2+s_3+3s_4}{s_1+s_2+s_3+s_4+\varepsilon}.
+\end{equation}
+为避免红外噪声直接引起电机抖动，先由$e_l$生成期望航向增量$\Delta\psi_r=K_l e_l$，再由惯导闭环跟踪该航向；弯道时依据$|e_l|$降低基础速度，保证滚球环仍有控制余量。
+
+\subsection{轮速PI内环}
+
+第$i$个电机在采样周期$T_s=\SI{10}{ms}$内的编码器增量为$\Delta N_i$，速度估计为
+\begin{equation}
+\hat\omega_i(k)=\frac{2\pi\Delta N_i(k)}{N_{\rm rev}T_s},\qquad N_{\rm rev}=56000.
+\end{equation}
+离散增量式PI为
+\begin{equation}
+u_i(k)=\operatorname{sat}\!\left[u_i(k-1)+K_{pv}\bigl(e_i(k)-e_i(k-1)\bigr)+K_{iv}T_s e_i(k)\right].
+\end{equation}
+积分限幅、死区补偿与统一加速度斜坡共同抑制低速爬行和启动冲击。四路编码器采用硬件定时器计数，不占用外部中断时间。
+
+\subsection{航向角—角速度外环}
+
+航向角误差采用$[-180^\circ,180^\circ)$折返，防止跨零点突变：
+\begin{equation}
+e_\psi=\operatorname{wrap}(\psi_r-\psi),\qquad
+\omega_r=\operatorname{sat}(K_{p\psi}e_\psi),
+\end{equation}
+\begin{equation}
+\Delta v=K_{p\omega}(\omega_r-\omega_z)+K_{i\omega}\int(\omega_r-\omega_z)\,dt.
+\end{equation}
+左右侧目标速度取$v_L^*=v_b-\Delta v$、$v_R^*=v_b+\Delta v$，再分配到四轮速度内环。红外负责“道路在哪里”，惯导负责“车头朝哪里”，从而减少单独依赖开关量巡线造成的蛇形摆动。
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=Latex,node distance=6mm and 7mm,
+ b/.style={draw=techblue,fill=softblue,rounded corners=2pt,minimum width=19mm,minimum height=8mm,align=center,font=\zihao{5}},
+ s/.style={circle,draw=techblue,minimum size=6mm,inner sep=0pt,font=\zihao{5}}]
+ \node[b] (line) {LF04\\偏差计算};
+ \node[b,right=of line] (href) {期望航向\\生成};
+ \node[s,right=of href] (sum1) {$\Sigma$};
+ \node[b,right=of sum1] (yaw) {航向P\\角速度PI};
+ \node[b,right=of yaw] (mix) {左右轮\\速度分配};
+ \node[s,right=of mix] (sum2) {$\Sigma$};
+ \node[b,right=of sum2] (pi) {四轮速度PI};
+ \node[b,right=of pi] (car) {电机/车体};
+ \draw[->] (line)--(href); \draw[->] (href)--(sum1); \draw[->] (sum1)--(yaw);
+ \draw[->] (yaw)--(mix); \draw[->] (mix)--(sum2); \draw[->] (sum2)--(pi); \draw[->] (pi)--(car);
+ \node[b,below=8mm of yaw] (imu) {HWT101\\$\psi,\omega_z$};
+ \node[b,below=8mm of pi] (enc) {四路编码器\\$\hat\omega_i$};
+ \draw[->] (car.south) |- (imu.east); \draw[->] (imu.north)--node[right,font=\zihao{5}]{--}(sum1.south);
+ \draw[->] (car.south) |- (enc.east); \draw[->] (enc.north)--node[right,font=\zihao{5}]{--}(sum2.south);
+\end{tikzpicture}
+}%
+\caption{底盘“航向外环—轮速内环”级联结构}
+\label{fig:carcascade}
+\end{figure}
+
+\newpage
+
+% ----------------------------- 正文第4页 -----------------------------
+\section{钢球视觉定位与平衡控制}
+\subsection{视觉测量链路}
+
+相机刚性安装在凹槽上方，输入图像缩放为$640\times160$。检测器输出钢球边界框$(x,y,w,h)$及置信度$c$，取框中心$p=(x+w/2,y+h/2)$。槽轴由端点$a,b$标定，钢球中心在槽轴上的投影系数为
+\begin{equation}
+\lambda=\operatorname{clip}\left(\frac{(p-a)^\mathsf{T}(b-a)}{\|b-a\|^2},0,1\right),\qquad
+x_b=L\lambda,quad L=\SI{25}{cm}.
+\end{equation}
+该方法只利用沿管轴的一维坐标，可天然滤除垂直于凹槽方向的检测抖动。屏幕中绿色框表示网络检测结果，黄色点表示钢球中心在槽轴上的投影位置，青色线表示标定轴。
+
+\subsection{自适应时域滤波与串口协议}
+
+采用$\alpha$-$\beta$预测—校正滤波：
+\begin{align}
+\hat x_k^-&=\hat x_{k-1}+\hat v_{k-1}\Delta t, & r_k&=z_k-\hat x_k^-,\\
+\hat x_k&=\hat x_k^-+\alpha r_k, &
+\hat v_k&=\hat v_{k-1}+\frac{\beta}{\Delta t}r_k.
+\end{align}
+当残差小于10像素时取$\alpha=0.20,\beta=0.01$以消除静止抖动；快速运动时逐步提高至$\alpha=0.95,\beta=0.12$以降低滞后。丢失时间小于\SI{250}{ms}时用速度预测短时补偿，超过阈值则复位，不将旧位置持续送入控制器。MaixCAM2以\texttt{\$BALL,valid,pos,vel,conf,time*}格式通过USART1输出，主控逐字段校验并设置\SI{200}{ms}新鲜度门限。
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=4.05cm,keepaspectratio]{assets/ball_scene.jpg}
+\caption{钢球与PPR管实拍场景}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth,height=4.05cm,keepaspectratio]{assets/bright_contact_sheet.jpg}
+\caption{高光视频抽帧样本}
+\end{subfigure}
+\caption{视觉场景与数据样本}
+\label{fig:visiondata}
+\end{figure}
+
+\subsection{滚球动力学与控制律}
+
+在小角度条件下，钢球沿凹槽的加速度近似为$\ddot x_b=K_g\theta-d\dot x_b$，其中$\theta$为管相对水平面的倾角。采用位置—速度复合控制并加入小积分消除结构静差：
+\begin{equation}
+\theta_c=K_{pb}(x_r-x_b)-K_{db}\dot x_b+K_{ib}\int(x_r-x_b)dt.
+\end{equation}
+$\theta_c$经倾角限幅、舵机中值补偿和脉宽斜率限制后映射到TIM8 PWM。目标切换采用S形斜坡，避免从$+5$ cm到$-5$ cm时舵机瞬时满幅。视觉失联时舵机回到实测水平中值并冻结积分，恢复连续有效帧后再平滑接管。
+
+\newpage
+
+% ----------------------------- 正文第5页 -----------------------------
+\section{电路、供电与板级集成}
+\subsection{电源与抗干扰设计}
+
+系统采用星形供电。\SI{12}{V}电池供电机；降压板A供逻辑\SI{5}{V}，降压板B供舵机\SI{5}{V}，MaixCAM2使用独立\SI{5}{V}。各支路在电池负端单点共地，入口布置电解与\SI{0.1}{\micro F}陶瓷电容，动力线与编码器、串口线分离。STM32 I/O按\SI{3.3}{V}电平接入。
+
+\noindent\colorbox{softblue}{\parbox{.97\textwidth}{\centering\tabletext
+\SI{12}{V}电池 $\rightarrow$ 电机母线；\quad 降压A $\rightarrow$ 主控/传感器/显示；\quad 降压B $\rightarrow$ 舵机；\quad 独立\SI{5}{V} $\rightarrow$ MaixCAM2；\quad 各支路在电池负端单点共地。}}
+\vspace{3pt}
+
+\subsection{外设资源分配}
+
+\begin{table}[H]
+\centering
+\tabletext
+\caption{STM32F407VET6主要外设与引脚}
+\begin{tabularx}{\textwidth}{p{2.55cm}p{4.65cm}X}
+\toprule
+功能 & 外设/引脚 & 说明 \\
+\midrule
+电机PWM/方向 & TIM1: PE9/11/13/14；PB12/13、PB14/15、PD8/9、PD10/11 & 四路\SI{20}{kHz}PWM及正反转 \\
+四路编码器 & TIM2: PA15/PB3；TIM3: PC6/PC7；TIM4: PD12/PD13；TIM5: PA0/PA1 & 硬件正交解码 \\
+倾角舵机 & TIM8\_CH4: PC9 & \SI{50}{Hz}PWM \\
+视觉/惯导 & USART1: PA9/PA10；USART2: PA2/PA3 & \SI{115200}{bit/s}；\SI{9600}{bit/s} \\
+红外循迹 & PB6/PB7/PB8/PB9 & LF04四路数字输入 \\
+显示屏 & SPI3: PC10/PC12；PC11/PC8/PD2/PD3 & SCK/MOSI、CS/LED/DC/RST \\
+按键 & PE2/PE3/PE4/PE5 & 模式、目标$-$、启动/急停、目标$+$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.88\textwidth,height=4.1cm,keepaspectratio]{assets/perfboard_layout.png}
+\caption{洞洞板集成布局（绿色为正面飞线，黑色为板面走线）}
+\label{fig:perfboard}
+\end{figure}
+
+\newpage
+
+% ----------------------------- 正文第6页 -----------------------------
+\section{机械结构与软件设计}
+\subsection{机械结构}
+
+整车采用对称四轮布局，PPR管沿车体纵向布置，其中心通过高于底盘\SI{5}{cm}的转轴铰接，另一端由舵机连杆驱动。摄像支架与凹槽刚性连接，使相机和槽轴的相对位置不随底盘振动改变；视场覆盖完整\SI{25}{cm}凹槽。舵机安装孔采用长圆孔，便于调节机械水平中值。结构模型如图\ref{fig:structure}所示。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.88\textwidth,height=4.75cm,keepaspectratio]{assets/system_structure.png}
+\caption{车载平衡滚球系统整体结构模型}
+\label{fig:structure}
+\end{figure}
+
+\subsection{主控软件架构}
+
+主控使用1 ms系统节拍组织协作式任务：串口解析与安全监测每1 ms执行，按键和显示每10 ms执行，四轮速度环及姿态外环每10 ms执行，滚球环在每次有效视觉报文到达时更新。控制计算与驱动输出分离，任何故障均通过统一安全门控关闭TIM1输出。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Latex,node distance=5mm and 7mm,
+ b/.style={draw=techblue,fill=softblue,rounded corners=3pt,minimum width=26mm,minimum height=8mm,align=center,font=\zihao{5}},
+ d/.style={diamond,draw=techgreen,fill=white,aspect=2.2,align=center,font=\zihao{5},inner sep=1.5pt}]
+ \node[b] (init) {时钟/外设初始化};
+ \node[d,right=of init] (self) {传感器与视觉正常?};
+ \node[b,right=of self] (idle) {任务选择/待机};
+ \node[d,right=of idle] (start) {启动键?};
+ \node[b,below=8mm of start] (run) {RUN：100 Hz级联控制};
+ \node[d,left=10mm of run] (fault) {超时/丢线/急停?};
+ \node[d,left=10mm of fault] (done) {到点或到时?};
+ \node[b,left=of done] (finish) {制动/停止计时};
+ \node[b,below=7mm of fault] (safe) {FAULT：PWM封锁};
+ \draw[->] (init)--(self); \draw[->] (self)--node[above,font=\zihao{5}]{是}(idle);
+ \draw[->] (self.south) -- ++(0,-8mm) -| node[pos=.25,left,font=\zihao{5}]{否}(safe.west);
+ \draw[->] (idle)--(start); \draw[->] (start)--node[right,font=\zihao{5}]{是}(run);
+ \draw[->] (run)--(fault); \draw[->] (fault)--node[above,font=\zihao{5}]{否}(done);
+ \draw[->] (fault)--node[right,font=\zihao{5}]{是}(safe); \draw[->] (done)--node[above,font=\zihao{5}]{是}(finish);
+ \draw[->] (done.north) -- ++(0,6mm) -| node[pos=.25,above,font=\zihao{5}]{否}(run.north);
+\end{tikzpicture}
+\caption{主控状态机流程}
+\label{fig:flow}
+\end{figure}
+
+\subsection{无线图传与录像}
+
+树莓派5建立独立热点，MaixCAM2作为客户端接入，因此不依赖赛场公共网络。车载端输出实时视频流，树莓派端使用播放器全屏显示并同步保存MP4；每次测试以独立时间戳命名。测试前执行30 s预录、回放和断网重连检查，录像停止时正常写入文件索引，保证现场可立即回放。
+
+\newpage
+
+% ----------------------------- 正文第7页 -----------------------------
+\section{测试方案、数据与结果分析}
+\subsection{分级测试方法}
+
+测试遵循“单模块—双闭环—整车任务”顺序。首先架空测量四轮转向、编码器极性和速度阶跃；随后在地面分别整定直线航向与弯道循迹；再固定底盘测量滚球定点响应；最后开启全部闭环按赛题任务逐项测试。每项至少重复5次，记录完成时间、停车误差、球位最大误差、视觉丢帧次数及录像完整性。
+
+\begin{table}[H]
+\centering
+\tabletext
+\caption{已完成的软件与数据集验证}
+\begin{tabularx}{\textwidth}{p{3.0cm}p{3.0cm}X}
+\toprule
+项目 & 实测/配置 & 结论 \\
+\midrule
+主控固件编译 & 0 Error，0 Warning；Code 9908 B，ZI 1728 B & 存储余量充分，标准外设库工程可稳定构建 \\
+控制周期 & 轮速及姿态环100 Hz & 满足机械系统带宽并留有通信处理余量 \\
+视觉输入 & $640\times160$，置信度门限0.50 & 窄幅输入覆盖完整槽轴，减少无关背景计算 \\
+视频抽帧数据 & 高光281帧、暗光249帧，共530帧 & 覆盖两类照明，保留高光、刻线及运动模糊样本 \\
+图像统计 & 高光中值亮度115.02、暗光111.06；清晰度中值106.39/108.88 & 两组均可训练，仍需补充极暗和强反射困难样本 \\
+通信超时 & 视觉200 ms，惯导300 ms，丢线1 s & 失联后可在限定时间内封锁危险输出 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{整车验收记录表}
+
+动态指标必须在最终机械装配、负载和赛道条件下实测，报告不以离线结果代替整车数据。表\ref{tab:accept}作为赛前统一验收记录，测试完成后直接填写5次数据的最差值和均值。
+
+\begin{table}[H]
+\centering
+\tabletext
+\caption{整车任务验收记录}
+\label{tab:accept}
+\begin{tabularx}{\textwidth}{cXc c c}
+\toprule
+任务 & 判据 & 最差值 & 均值 & 结论 \\
+\midrule
+2 & 单圈$\leq\SI{20}{s}$，停车误差$\leq\SI{2}{cm}$ & \blankresult & \blankresult & 待实测 \\
+3 & $0\rightarrow+5\rightarrow-5$ cm，$\leq\SI{5}{s}$，误差$\leq\SI{1}{cm}$ & \blankresult & \blankresult & 待实测 \\
+4 & A至B$\leq\SI{8}{s}$，球在O点$\pm\SI{1}{cm}$ & \blankresult & \blankresult & 待实测 \\
+5 & 单圈$\leq\SI{30}{s}$，球在O点$\pm\SI{1}{cm}$ & \blankresult & \blankresult & 待实测 \\
+6 & 单圈$\leq\SI{30}{s}$，指定球位误差$\leq\SI{1}{cm}$ & \blankresult & \blankresult & 待实测 \\
+图传 & 稳定实时显示，完整录像并可立即回放 & \multicolumn{2}{c}{\blankresult} & 待实测 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\newpage
+
+% ----------------------------- 正文第8页 -----------------------------
+\section{误差分析、特色与结论}
+\subsection{误差来源与改进措施}
+
+\begin{table}[H]
+\centering
+\tighttext
+\caption{主要误差来源及抑制方法}
+\begin{tabularx}{\textwidth}{p{3.0cm}X X}
+\toprule
+误差来源 & 影响 & 抑制方法 \\
+\midrule
+镜头畸变与安装透视 & 像素—长度比例沿槽轴变化 & 相机与槽体刚性连接；以槽轴端点作一维标定，必要时增加分段标定 \\
+钢球高光、刻线及反射 & 检测框跳变或短时漏检 & 高/暗光混合训练，加入困难负样本；轴投影与自适应滤波联合抑制 \\
+舵机死区与连杆间隙 & 中心附近静差、换向迟滞 & 标定机械中值和左右增益，积分限幅，目标与脉宽均作斜率限制 \\
+轮径差、地面摩擦不一致 & 直线偏航、制动距离变化 & 四轮独立速度PI；HWT101航向外环；任务终点分段降速 \\
+电机与舵机电流冲击 & 主控复位、串口误码 & 电源分支、单点共地、入口去耦、动力线与弱信号线分离 \\
+无线拥塞或断链 & 显示卡顿、录像不完整 & 独立热点、固定信道；接收端本地录制并在测试前回放检查 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{系统特色}
+
+\begin{enumerate}[label=\arabic*)]
+  \item \keypoint{控制分层清晰。}红外偏差不直接驱动电机，而是经航向角—角速度外环生成差速量，四轮速度PI完成执行，兼顾赛道跟随和姿态稳定。
+  \item \keypoint{视觉测量面向控制。}检测结果先投影到物理槽轴，再进行速度一致的自适应滤波；快速运动时降低滞后，静止时主动压低抖动，输出可直接用于闭环。
+  \item \keypoint{感知、控制和录像协同。}视觉串口报文带有效标志、速度、置信度和时间戳；状态机统一管理启动、计时、录像和超时保护，减少人工操作造成的时序误差。
+  \item \keypoint{工程可靠性优先。}电机、逻辑、舵机和视觉电源分层，定时器资源无冲突；板级集成采用正反面分层走线，关键连接器保留明确标识，便于赛场检修。
+\end{enumerate}
+
+\subsection{结论}
+
+系统已完成机械、电控、视觉和图传的一体化设计。底盘采用姿态外环与四轮速度内环级联，滚球采用视觉位置—速度复合控制，并由统一状态机覆盖题目2～6。主控工程已零错误零警告编译，最终性能按表\ref{tab:accept}进行五次整车重复测试并闭环修正参数。
+
+\vspace{2pt}
+\noindent{\heiti 参考资料：}{\fontsize{9pt}{13pt}\selectfont [1] 全国大学生电子设计竞赛组委会：《竞赛实施过程说明》，2025；[2] STMicroelectronics, \textit{STM32F407xx RM0090}；[3] Sipeed, \textit{MaixCAM2 / MaixPy Documentation}；[4] 轮趣MG513X GMR电机资料。}
+
+\end{document}

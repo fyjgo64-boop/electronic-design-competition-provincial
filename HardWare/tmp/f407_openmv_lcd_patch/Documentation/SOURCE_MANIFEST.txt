@@ -1,0 +1,21 @@
+STSW-STM32065 / STM32F4xx_DSP_StdPeriph_Lib V1.8.0
+
+Archive filename:
+  stm32f4_dsp_stdperiph_lib_v180.zip
+
+Integrity:
+  MD5     C876E4A7FE8E499A47D3854FB86305F4
+  SHA256  6C215F9847C2D7229EA6EEEB545AD27437FCC0D8C0D5A0E5D792C4ABA08CBBB0
+
+Official product page:
+  https://www.st.com/en/embedded-software/stsw-stm32065.html
+
+Official firmware URL attempted:
+  https://www.st.com/resource/en/firmware2/stm32f4_dsp_stdperiph_lib_v180.zip
+
+The official server did not complete the transfer on the current network.
+The downloaded public mirror matched the MD5 recorded by the official
+System Workbench STM32 target database exactly.
+
+Only the official Libraries/CMSIS, STM32F4xx_StdPeriph_Driver and ARM startup
+files are copied into this project. Board-specific code is under User/.

@@ -1,0 +1,8 @@
+Project/MDK-ARM/Objects/
+Project/MDK-ARM/Listings/
+Project/MDK-ARM/*.uvguix.*
+Project/MDK-ARM/*.uvoptx
+Project/MDK-ARM/*.bak
+Project/MDK-ARM/*.dep
+Project/MDK-ARM/*.scvd
+Project/MDK-ARM/JLinkLog.txt
