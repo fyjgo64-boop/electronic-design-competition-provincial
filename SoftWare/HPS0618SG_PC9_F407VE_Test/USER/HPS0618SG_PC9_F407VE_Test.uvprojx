@@ -339,7 +339,7 @@
               <MiscControls></MiscControls>
               <Define>STM32F40_41xxx,USE_STDPERIPH_DRIVER,__FPU_PRESENT=1,__TARGET_FPU_VFP,ARM_MATH_CM4,__CC_ARM</Define>
               <Undefine></Undefine>
-              <IncludePath>..\CORE;..\SYSTEM\delay;..\SYSTEM\sys;..\USER;..\FWLIB\inc;..\APP;..\DRIVERS;..\CONTROL</IncludePath>
+              <IncludePath>..\CORE;..\SYSTEM;..\SYSTEM\delay;..\SYSTEM\sys;..\USER;..\FWLIB\inc;..\APP;..\DRIVERS;..\CONTROL</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -443,6 +443,16 @@
               <FileType>5</FileType>
               <FilePath>..\DRIVERS\servo_hps0618sg.h</FilePath>
             </File>
+            <File>
+              <FileName>maixcam_uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\DRIVERS\maixcam_uart.c</FilePath>
+            </File>
+            <File>
+              <FileName>maixcam_uart.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\DRIVERS\maixcam_uart.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -473,6 +483,16 @@
               <FileType>5</FileType>
               <FilePath>..\CONTROL\line_tracking.h</FilePath>
             </File>
+            <File>
+              <FileName>ball_servo_control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\CONTROL\ball_servo_control.c</FilePath>
+            </File>
+            <File>
+              <FileName>ball_servo_control.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\CONTROL\ball_servo_control.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -487,6 +507,16 @@
               <FileName>sys.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\SYSTEM\sys\sys.c</FilePath>
+            </File>
+            <File>
+              <FileName>timebase.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\SYSTEM\timebase.c</FilePath>
+            </File>
+            <File>
+              <FileName>timebase.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\SYSTEM\timebase.h</FilePath>
             </File>
           </Files>
         </Group>
