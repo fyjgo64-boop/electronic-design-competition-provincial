@@ -1,0 +1,23 @@
+Project: USER/H_TrackCar_LF04_ClosedLoop65.uvprojx
+Target: H_TrackCar_LF04_ClosedLoop65
+MCU: STM32F407VET6
+Compiler: ARM Compiler 5.06 update 7
+
+Build result: 0 errors, 0 warnings
+Control period: 10ms
+Base line-tracking target: 600 encoder counts/10ms
+Theoretical base speed with 65mm wheel: about 0.40m/s
+Wheel diameter: 65mm
+Encoder CPR estimate: 31008
+Speed PWM limit: 700
+Ground-load feed-forward boost: 80 PWM
+LF04 pins: PB6/PB7/PB8/PB9
+LF04 polarity: black is LOW
+
+Encoder direction:
+M1 reversed, M2 normal, M3 reversed, M4 normal
+
+Initial motor-speed reference at PWM=400:
+M1=1376, M2=1322, M3=1393, M4=1314 counts/10ms
+
+Final HEX: OBJ/H_TrackCar_LF04_ClosedLoop65.hex
