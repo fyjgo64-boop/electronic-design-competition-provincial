@@ -474,6 +474,26 @@
               <FileType>5</FileType>
               <FilePath>..\DRIVERS\openmv_lcd.h</FilePath>
             </File>
+            <File>
+              <FileName>maixcam_uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\DRIVERS\maixcam_uart.c</FilePath>
+            </File>
+            <File>
+              <FileName>maixcam_uart.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\DRIVERS\maixcam_uart.h</FilePath>
+            </File>
+            <File>
+              <FileName>servo_hps0618sg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\DRIVERS\servo_hps0618sg.c</FilePath>
+            </File>
+            <File>
+              <FileName>servo_hps0618sg.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\DRIVERS\servo_hps0618sg.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -528,6 +548,16 @@
               <FileName>mission_config.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\CONTROL\mission_config.h</FilePath>
+            </File>
+            <File>
+              <FileName>ball_control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\CONTROL\ball_control.c</FilePath>
+            </File>
+            <File>
+              <FileName>ball_control.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\CONTROL\ball_control.h</FilePath>
             </File>
           </Files>
         </Group>

@@ -10,13 +10,17 @@ typedef enum
     MISSION_APPROACH,
     MISSION_FINISHED,
     MISSION_FALLBACK_FINISHED,
+    MISSION_ABORTED,
     MISSION_FAULT_ENCODER,
+    MISSION_FAULT_VISION,
     MISSION_FAULT_TIMEOUT
 } MissionState_t;
 
 typedef struct
 {
     volatile MissionState_t state;
+    volatile uint8_t selected_task;
+    volatile uint8_t ball_phase;
     volatile uint32_t elapsed_ms;
     volatile uint32_t final_time_ms;
     volatile float distance_mm;

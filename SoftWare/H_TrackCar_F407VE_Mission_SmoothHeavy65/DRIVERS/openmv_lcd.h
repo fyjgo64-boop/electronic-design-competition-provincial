@@ -10,9 +10,12 @@ void OpenMV_LCD_ShowSpeedDiagnostics(const int16_t target[4],
                                      const int16_t pwm[4],
                                      uint8_t reached_mask,
                                      uint8_t fault_mask,
-                                     uint32_t overrun_count,
-                                     uint32_t max_late_ms,
                                      uint32_t elapsed_ms,
-                                     uint8_t running);
+                                     uint8_t running,
+                                     uint8_t selected_task,
+                                     int32_t ball_position_centi_cm,
+                                     int32_t ball_target_centi_cm,
+                                     uint16_t servo_pulse_us,
+                                     uint8_t vision_validity);
 
 #endif

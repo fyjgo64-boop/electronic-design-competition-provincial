@@ -1,0 +1,13 @@
+Build target: H_TrackCar_Mission_SmoothHeavy65
+Compiler: ARMCC V5.06 update 7 (build 960)
+Result: 0 Error(s), 0 Warning(s)
+Program size: Code=13326 RO-data=802 RW-data=76 ZI-data=2516
+Output: OBJ/H_TrackCar_Mission_SmoothHeavy65.hex
+
+Integrated modules:
+- MaixCAM2 USART1 protocol on PA9/PA10
+- HPS-0618SG non-blocking PWM on PC9/TIM8_CH4
+- steel-ball position/velocity PD with vision timeout fail-safe
+- H task 3 +5 cm to -5 cm timed sequence
+- H task 4/5/6 ball stabilization during line tracking
+- OpenMV LCD ball/target/servo diagnostics

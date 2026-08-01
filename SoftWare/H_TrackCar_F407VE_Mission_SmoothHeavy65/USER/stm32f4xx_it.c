@@ -29,6 +29,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "stm32f4xx_it.h"
+#include "maixcam_uart.h"
  
 
 /** @addtogroup Template_Project
@@ -159,6 +160,19 @@ void SysTick_Handler(void)
 /*void PPP_IRQHandler(void)
 {
 }*/
+
+void USART1_IRQHandler(void)
+{
+  if (USART_GetITStatus(USART1, USART_IT_RXNE) != RESET)
+  {
+    MaixCam_UART_RxIRQByte((uint8_t)USART_ReceiveData(USART1));
+  }
+  if (USART_GetITStatus(USART1, USART_IT_ORE_RX) != RESET)
+  {
+    (void)USART_ReceiveData(USART1);
+    USART_ClearITPendingBit(USART1, USART_IT_ORE_RX);
+  }
+}
 
 /**
   * @}

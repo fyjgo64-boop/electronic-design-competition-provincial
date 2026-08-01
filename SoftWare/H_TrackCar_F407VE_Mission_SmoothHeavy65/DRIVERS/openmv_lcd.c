@@ -441,7 +441,7 @@ void OpenMV_LCD_Init(void)
             s_line_cache[row][column] = '\0';
         }
     }
-    lcd_draw_line(0U, "SPEED PID 100HZ", LCD_CYAN);
+    lcd_draw_line(0U, "H FINAL / PID 100HZ", LCD_CYAN);
 }
 
 void OpenMV_LCD_ShowSpeedDiagnostics(const int16_t target[4],
@@ -449,10 +449,13 @@ void OpenMV_LCD_ShowSpeedDiagnostics(const int16_t target[4],
                                      const int16_t pwm[4],
                                      uint8_t reached_mask,
                                      uint8_t fault_mask,
-                                     uint32_t overrun_count,
-                                     uint32_t max_late_ms,
                                      uint32_t elapsed_ms,
-                                     uint8_t running)
+                                     uint8_t running,
+                                     uint8_t selected_task,
+                                     int32_t ball_position_centi_cm,
+                                     int32_t ball_target_centi_cm,
+                                     uint16_t servo_pulse_us,
+                                     uint8_t vision_validity)
 {
     char line[LCD_TEXT_COLUMNS + 1U];
     uint8_t i;
@@ -483,22 +486,26 @@ void OpenMV_LCD_ShowSpeedDiagnostics(const int16_t target[4],
     }
 
     line_clear(line);
-    line_put_text(line, 0U, "OK:");
-    line[3] = hex_digit(reached_mask);
-    line_put_text(line, 6U, "FLT:");
-    line[10] = hex_digit(fault_mask);
-    lcd_draw_line(5U, line, (fault_mask != 0U) ? LCD_RED : LCD_WHITE);
+    line_put_text(line, 0U, "Q:");
+    line[2] = (char)('0' + selected_task);
+    line_put_text(line, 4U, "B:");
+    line_put_signed4(line, 6U, (int16_t)ball_position_centi_cm);
+    line_put_text(line, 12U, "V:");
+    line[14] = (char)('0' + vision_validity);
+    line_put_text(line, 17U, "OK:");
+    line[20] = hex_digit(reached_mask);
+    lcd_draw_line(5U, line, (vision_validity != 0U) ? LCD_GREEN : LCD_RED);
 
     line_clear(line);
-    line_put_text(line, 0U, "OVR:");
-    if (overrun_count > 9999UL) overrun_count = 9999UL;
-    line_put_unsigned(line, 4U, overrun_count, 4U);
-    line_put_text(line, 10U, "MAX:");
-    if (max_late_ms > 99UL) max_late_ms = 99UL;
-    line_put_unsigned(line, 14U, max_late_ms, 2U);
-    line_put_text(line, 17U, "MS");
-    lcd_draw_line(6U, line, (overrun_count != 0UL) ? LCD_YELLOW : LCD_WHITE);
+    line_put_text(line, 0U, "TG:");
+    line_put_signed4(line, 3U, (int16_t)ball_target_centi_cm);
+    line_put_text(line, 10U, "SV:");
+    line_put_unsigned(line, 13U, servo_pulse_us, 4U);
+    line_put_text(line, 19U, "F:");
+    line[21] = hex_digit(fault_mask);
+    lcd_draw_line(6U, line, (fault_mask != 0U) ? LCD_RED : LCD_WHITE);
 
+    /* Keep time and run state on the last row for the official timing item. */
     line_clear(line);
     line_put_text(line, 0U, "TIME:");
     centiseconds = elapsed_ms / 10UL;

@@ -11,6 +11,9 @@
 #include "tm1637.h"
 #include "openmv_lcd.h"
 #include "mission.h"
+#include "maixcam_uart.h"
+#include "servo_hps0618sg.h"
+#include "ball_control.h"
 
 volatile uint32_t g_main_loop_count = 0;
 volatile uint32_t g_control_loop_overrun_count = 0;
@@ -35,8 +38,12 @@ static void DiagnosticDisplay_Update(void)
     OpenMV_LCD_ShowSpeedDiagnostics(
         target, measured, pwm,
         g_speed_target_reached_mask, g_speed_fault_mask,
-        g_control_loop_overrun_count, g_control_loop_max_late_ms,
-        Mission_GetDisplayTimeMs(), running);
+        Mission_GetDisplayTimeMs(), running,
+        g_mission_status.selected_task,
+        g_ball_control_state.position_centi_cm,
+        g_ball_control_state.target_centi_cm,
+        g_servo_hps_state.current_pulse_us,
+        g_ball_control_state.vision_validity);
 }
 
 /*
@@ -71,6 +78,9 @@ int main(void)
     Odometry_Init();
     StartButton_Init();
     Timebase_Init();
+    MaixCam_UART_Init();
+    ServoHps_Init();
+    BallControl_Init();
     TM1637_Init();
     Mission_Init();
 
@@ -106,9 +116,12 @@ int main(void)
         }
 
         StartButton_Update10ms();
+        MaixCam_UART_Process();
         Encoder_Update10ms();
         Odometry_Update10ms();
+        BallControl_Update10ms(now_ms);
         Mission_Update10ms();
+        ServoHps_Update10ms();
         SpeedControl_Update10ms();
 
         display_divider++;
